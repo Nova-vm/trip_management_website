@@ -16,6 +16,7 @@ export default {
           400: '#6AA3C9',
         },
         sunrise: {
+          600: '#D9793C',
           500: '#F2994A',
           400: '#F4B265',
         },
@@ -39,6 +40,17 @@ export default {
       },
       boxShadow: {
         card: '0 8px 24px -8px rgba(7, 11, 20, 0.25)',
+      },
+      // EDIT HERE — "snowfall" powers LoginPage.jsx's falling-snow backdrop.
+      // Guide: Read_Me/HOW_TO_MAKE_CHANGES.md -> "Login / Account"
+      keyframes: {
+        snowfall: {
+          '0%': { transform: 'translateY(-10px) translateX(0)' },
+          '100%': { transform: 'translateY(110vh) translateX(20px)' },
+        },
+      },
+      animation: {
+        snowfall: 'snowfall linear infinite',
       },
     },
   },

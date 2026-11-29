@@ -106,6 +106,15 @@ service cloud.firestore {
       allow write: if isOwner();
     }
 
+    match /settings/trip {
+      // Trip name/dates/member count, editable from Admin's "Trip settings"
+      // card — same read/write shape as settings/app just above. Everyone
+      // logged in reads it live (Home/Group/Journey/Admin all show it);
+      // only the Owner can change it.
+      allow read: if request.auth != null;
+      allow write: if isOwner();
+    }
+
     match /paymentRequests/{requestId} {
       // Replaces the old single settings/payments total (see
       // PROJECT_PLAN.md §10.11) — the Owner can now post any number of

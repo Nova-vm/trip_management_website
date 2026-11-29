@@ -9,6 +9,10 @@ dist-ssr
 .vscode/*
 !.vscode/extensions.json
 .idea
+
+# Throwaway visual comparisons shown to the user before picking a direction —
+# never part of the shipped app. See Read_Me/HOW_TO_MAKE_CHANGES.md.
+/design-previews/
 .DS_Store
 *.suo
 *.ntvs*

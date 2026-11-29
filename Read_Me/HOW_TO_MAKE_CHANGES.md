@@ -82,9 +82,10 @@ changes.
 announcements.
 
 **Common changes:**
-- Change trip name / dates / member count → edit `src/data/mockTrip.js` (the starting
+- Change trip name / dates / member count → edit `src/data/mockTrip.js` (the starting/fallback
   values), **or** as the Owner, open the **Admin** tab → "Trip settings" and save — that
-  changes it live without touching any file.
+  updates the `settings/trip` Firestore document and changes it live, for everyone, without
+  touching any file.
 - Post or delete an announcement → as the Owner, open the **Admin** tab → "Announcements"
   card. Type a title + message and hit Post — it's live on Home for everyone immediately.
   Delete with the trash icon next to any posted one. No file to hand-edit anymore — this is
@@ -235,9 +236,10 @@ mock data involved.
 - There's no file to edit to "add" a traveller anymore — they add themselves by signing up at
   `/login`, then wait for the Owner to approve them from **Admin** (see "Login / Account" and
   "Admin" below) before they show up here.
-- **Heads up:** the `totalMembers` number on Home/Admin (`src/data/mockTrip.js`, or the Admin
-  "Trip settings" form) is the *expected* headcount, and is allowed to be higher than the
-  number of people who've actually signed up — Admin shows both (e.g. "7 / 11 signed up").
+- **Heads up:** the `totalMembers` number on Home/Admin (`src/data/mockTrip.js` as the
+  fallback, or the Admin "Trip settings" form for the live Firestore value) is the *expected*
+  headcount, and is allowed to be higher than the number of people who've actually signed up —
+  Admin shows both (e.g. "7 / 11 signed up").
 - Change what a member's card shows → `src/components/group/MemberCard.jsx`.
 - **To remove someone (e.g. a test account) and free their seat:** as the Owner, every other
   member's card on this page now has a small remove button — click it, confirm, done. It
@@ -290,13 +292,16 @@ account box at the bottom of the desktop sidebar / top-right of the mobile heade
 - Change how the login/signup screen itself looks (logo, tagline, colors, layout, the Log
   in/Sign up toggle, form fields, button) → it's all in one file, `src/pages/LoginPage.jsx` —
   no separate components folder for this page yet.
-- **The "mountain dusk" background (added 2026-11-29):** the gradient sky, stars, and three
-  stacked mountain-silhouette SVG layers behind the login form live in the same file. No
-  images or external fonts involved — just Tailwind gradients/opacity on the
-  `navy`/`mountain`/`sunrise` color tokens (`tailwind.config.js`) plus hand-written inline
-  `<svg><polygon>` shapes, so it can't link-rot or need internet access. To retheme: change
-  those color tokens for a different mood, or edit the `STARS` array / polygon `points` for a
-  different sky or skyline. See `PROJECT_PLAN.md` §10.12.
+- **The "snowfall night camp" background (added 2026-11-30):** the night-sky gradient, moon,
+  stars, three stacked mountain-silhouette SVG layers, pine tree line, and falling snow behind
+  the login form all live in the same file. No images or external fonts involved — just
+  Tailwind gradients/opacity on the `navy`/`mountain`/`sunrise` color tokens
+  (`tailwind.config.js`), the `snowfall` keyframes (also in `tailwind.config.js`), and
+  hand-written inline `<svg><polygon>` shapes — so it can't link-rot or need internet access.
+  To retheme: change those color tokens for a different mood, or edit the `STARS` /
+  `SNOWFLAKES` arrays, the pine-tree count, or the polygon `points` for a different sky or
+  skyline. Every piece is sized in `%`/viewport units (not fixed pixels), so a retheme keeps
+  working on phone-sized screens without extra work. See `PROJECT_PLAN.md` §10.14.
 - Change the error messages shown for bad logins → the `ERROR_MESSAGES` map at the top of
   `src/pages/LoginPage.jsx`.
 - Change how the account box looks, or what the Logout button does →
@@ -352,8 +357,9 @@ sharing (global + per-member), the real package total and payment review queue, 
 and announcement composing.
 
 **Common changes:**
-- Trip name / dates / member count → use the "Trip settings" form right on this page
-  (saves immediately, but only on this device until Firebase is wired up).
+- Trip name / dates / member count → use the "Trip settings" form right on this page — saves
+  to the `settings/trip` Firestore document and syncs live to Home/Group/Journey/Admin on
+  every device immediately (added 2026-11-30, see `PROJECT_PLAN.md` §10.13).
 - **Pending approvals card** (added 2026-11-23): lists everyone who's signed up but isn't
   approved yet — name, email, signup time — with Approve/Reject buttons. Approve lets them
   into the app immediately (no re-login needed on their end). Reject deletes their signup
@@ -399,9 +405,10 @@ and announcement composing.
 ## Shared files used by every section
 
 - `src/context/TripConfigContext.jsx` — the one shared "trip settings" object (name, dates,
-  member count, route, package amounts). This is what makes the Admin "Trip settings" form
-  able to update Home/Journey/Group/Payments all at once, and what makes the whole site
-  reusable for a future trip.
+  member count, route, package amounts), backed live by the `settings/trip` Firestore
+  document. This is what makes the Admin "Trip settings" form able to update
+  Home/Journey/Group/Payments all at once for everyone, and what makes the whole site reusable
+  for a future trip.
 - `src/context/AuthContext.jsx` — real login, session, and the live traveller roster (Firebase
   Authentication + Firestore). Every page that needs to know "who's logged in" or "who else
   has signed up" reads this instead of a data file. See `Read_Me/FIREBASE_SETUP_GUIDE.md`.
@@ -443,9 +450,11 @@ This is the point of `TripConfigContext` — once this trip is over, reusing the
 new one (the user's own example: a short Ville Parle → Andheri trip) should mean editing
 values, not code:
 
-1. In `src/data/mockTrip.js` (or the Admin "Trip settings" form): change `tripName`,
-   `startDate`, `endDate`, `totalMembers`, and `destinations` (for a 2-stop trip, this list
-   would just be `['Ville Parle', 'Andheri']`).
+1. Change `tripName`, `startDate`, `endDate` and `totalMembers` from the Admin "Trip settings"
+   form (updates `settings/trip` in Firestore live for everyone). `destinations` isn't on that
+   form yet, so a new route still needs `src/data/mockTrip.js` edited directly (for a 2-stop
+   trip, this list would just be `['Ville Parle', 'Andheri']`) — that file is also what every
+   device falls back to before the Owner has ever saved a `settings/trip` document.
 2. `src/data/mockMembers.js` no longer feeds Payments or Expenses — both are real Firestore
    data now, tied to whoever actually signs up. Nothing to edit here for a new trip; it only
    still provides the `initialsFor` helper used for avatar initials.
@@ -474,12 +483,11 @@ files above.
 
 - If this file and the actual code ever disagree, trust the code — and let Claude know so
   this guide gets refreshed.
-- Logging in/signing up, adding an expense, tracking a payment, and posting an announcement
-  all really persist (Firebase) — refreshing or coming back later keeps them. Trip settings
-  (Admin's "Trip settings" form) are still the one exception — they only live in that browser
-  tab's memory and reset on refresh, until their own turn in Phase 2.
-- Real login, Expenses, Payments, announcements and live locations all exist now; Itinerary
-  moving to a real database is the one piece still ahead — see `Read_Me/PROJECT_PLAN.md` for
-  the phase plan.
+- Logging in/signing up, adding an expense, tracking a payment, posting an announcement, and
+  now Trip settings too, all really persist (Firebase) — refreshing, or opening the app on a
+  different device, keeps them.
+- Real login, Expenses, Payments, Trip settings, announcements and live locations all exist
+  now; Itinerary moving to a real database is the one piece still ahead — see
+  `Read_Me/PROJECT_PLAN.md` for the phase plan.
 - Want to put this site on the actual internet (not just your WiFi)? See
   `Read_Me/GITHUB_DEPLOY_GUIDE.md`.

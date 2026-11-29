@@ -649,6 +649,8 @@ function TripSettingsCard({ tripConfig, onSave }) {
     totalMembers: tripConfig.totalMembers,
   })
   const [saved, setSaved] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   function handleChange(field, value) {
     setForm((current) => ({ ...current, [field]: value }))
@@ -657,8 +659,14 @@ function TripSettingsCard({ tripConfig, onSave }) {
 
   function handleSave(event) {
     event.preventDefault()
+    setError('')
+    setBusy(true)
     onSave({ ...form, totalMembers: Number(form.totalMembers) || tripConfig.totalMembers })
-    setSaved(true)
+      .then(() => setSaved(true))
+      .catch(() => {
+        setError('Could not save — make sure the latest firestore.rules has been published in the Firebase console.')
+      })
+      .finally(() => setBusy(false))
   }
 
   return (
@@ -714,17 +722,19 @@ function TripSettingsCard({ tripConfig, onSave }) {
           />
         </label>
 
+        {error && <p className="text-xs text-status-disputed">{error}</p>}
+
         <button
           type="submit"
-          className="flex items-center justify-center gap-2 self-start rounded-lg bg-mountain-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-mountain-400"
+          disabled={busy}
+          className="flex items-center justify-center gap-2 self-start rounded-lg bg-mountain-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-mountain-400 disabled:opacity-60"
         >
-          <Save className="h-4 w-4" /> {saved ? 'Saved' : 'Save changes'}
+          <Save className="h-4 w-4" /> {busy ? 'Saving…' : saved ? 'Saved' : 'Save changes'}
         </button>
       </form>
 
       <p className="mt-3 text-[11px] text-slate-500">
-        Saved on this device only for now — real sync to everyone's device arrives with Firebase
-        in Phase 2.
+        Syncs live to everyone's Home, Group, Journey and Admin screens — no app update needed.
       </p>
     </Card>
   )

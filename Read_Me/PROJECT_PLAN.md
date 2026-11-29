@@ -850,3 +850,72 @@ project.
   `framer-motion` (already a dependency, already used elsewhere). Every field, button, the
   login/signup toggle, show/hide password, "Forgot password?", and error/reset messaging work
   exactly as before.
+
+### 10.13 Trip settings (name/dates/member count) is now Firestore-backed — 2026-11-30
+
+- **Root cause of "changing the trip name doesn't work":** `TripConfigContext.jsx` held
+  `tripConfig` in a bare `useState`, seeded once from `src/data/mockTrip.js`, with no
+  persistence at all — not Firestore, not even `localStorage`. Saving from Admin's "Trip
+  settings" form updated that in-memory state (so it looked like it worked, on that one page,
+  in that one tab), but a page refresh wiped it back to `mockTrip.js`'s hardcoded values, and
+  no other member's device ever saw the change — exactly the file's own long-standing "Phase 1
+  placeholder, Phase 2 is Firestore-backed" comment.
+- **Fix:** `tripConfig` now lives in a new `settings/trip` Firestore document — a sibling of
+  the existing `settings/app` document, reusing its exact permission shape
+  (`allow read: if request.auth != null; allow write: if isOwner();`) added to
+  `firestore.rules`. `TripConfigContext.jsx` now mirrors the same live-listener pattern as
+  every other data hook in this app (`useLocationSharing`, `usePayments`, ...): an
+  `onSnapshot(doc(db,'settings','trip'))` listener gated on being logged in, merged on top of
+  `mockTrip.js`'s object (which is now only the seed/offline fallback — still used in full
+  until the Owner has ever saved, and still supplying any field the Admin form doesn't expose,
+  like `destinations`/`coverImage`). `updateTripConfig()` is now `setDoc(..., {merge:true})`
+  instead of a synchronous state update, so Admin's save button got the same busy-state
+  treatment as §10.12's payment buttons (disables + relabels "Saving…" while the write is in
+  flight, shows an inline error if it fails).
+- **Provider order swap required:** `TripConfigContext` needs `useAuth()` to know whether
+  it's safe to read `settings/trip` yet, so `src/App.jsx` now mounts `<AuthProvider>` around
+  `<TripConfigProvider>` (previously the other way around) — a pure reordering with no other
+  behavior change, since nothing in `AuthContext.jsx` itself reads `tripConfig`.
+  `TripConfigProvider` (and everything under it, i.e. the whole routed app) still has access
+  to both contexts exactly as before.
+- **Deliberately out of scope:** the pre-login `LoginPage.jsx` subtitle ("Himachal Expedition
+  2026") stays a static string, not wired to `tripConfig`. It was never connected to begin
+  with, and `settings/trip`'s read rule requires `request.auth != null` like every other
+  collection in this app — wiring it up would mean either leaving it unreadable pre-login (no
+  visible benefit) or deliberately loosening that rule to allow unauthenticated reads, which
+  would also expose `settings/app`'s `locationSharingEnabled` publicly. Not done without
+  flagging it first.
+- **Requires a `firestore.rules` republish** in the Firebase console (new `settings/trip`
+  match block) before the live site can actually save a Trip settings change — without it,
+  the save fails with a permission error and shows the inline "make sure the latest
+  firestore.rules has been published" message.
+
+### 10.14 Login page redesign, round 2 — "Snowfall Night Camp" — 2026-11-30
+
+- Three standalone, throwaway HTML previews were built in `design-previews/login/` (gitignored,
+  never part of the app) so the look could be compared before touching real code: Aurora Peaks,
+  Golden Hour Himalaya, and Snowfall Night Camp. The user picked Snowfall Night Camp.
+- `src/pages/LoginPage.jsx`'s backdrop was replaced end-to-end with the chosen look: a
+  night-sky gradient, a glowing moon, an 18-star sky, the same three stacked mountain-ridge
+  `<svg><polygon>` layers (retinted near-black for night), a 40-triangle pine tree line along
+  the bottom, and 24 falling snowflakes, plus an amber-tinted glass card (border/glow/toggle
+  pill/submit button all retinted from the old blue "mountain" tones to warm "sunrise" tones —
+  a blurred amber glow sits behind the card like campfire light). `tailwind.config.js` gained
+  one new color token (`sunrise-600`, a deeper amber for the button gradient) and one new
+  `snowfall` keyframes/animation pair (Tailwind has no built-in version of that).
+  **Purely visual — no auth logic changed.** Every state variable, handler
+  (`handleSubmit`/`handleForgotPassword`), and the `ERROR_MESSAGES` map are untouched from the
+  previous "mountain dusk" version.
+  Stars and snowflakes are fixed arrays (`STARS`/`SNOWFLAKES`), not `Math.random()` at render
+  time, for the same reason as the original `STARS` array: this component re-renders on every
+  keystroke, and randomizing on every render would make stars/snow visibly jump around while
+  typing.
+- **Easy to retheme again:** every color comes from the `navy`/`mountain`/`sunrise` tokens in
+  `tailwind.config.js`, so swapping the mood later is mostly "change the hex values in one
+  place" rather than hunting through the JSX. The sky/moon/ridge/pine/snow layer is still 100%
+  Tailwind + inline SVG, no images, so a future retheme can't introduce a broken image link.
+- **Mobile:** every decorative element is sized in `%` or viewport units (moon/card get a
+  slightly larger fixed size past the `sm:` breakpoint, everything else is already
+  percentage/viewport-based), matching how the previous version already behaved on phones —
+  this is a mobile-first app, so nothing here uses a fixed desktop pixel layout that would
+  break or overflow on a small screen.

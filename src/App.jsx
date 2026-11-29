@@ -35,8 +35,8 @@ function RequireAuth({ children }) {
 // every other section keep working normally.
 export default function App() {
   return (
-    <TripConfigProvider>
-      <AuthProvider>
+    <AuthProvider>
+      <TripConfigProvider>
         <Routes>
           <Route path="/login" element={<ErrorBoundary><LoginPage /></ErrorBoundary>} />
           <Route element={<RequireAuth><LocationCapture /><AppShell /></RequireAuth>}>
@@ -50,7 +50,7 @@ export default function App() {
             <Route path="/admin" element={<ErrorBoundary><AdminPage /></ErrorBoundary>} />
           </Route>
         </Routes>
-      </AuthProvider>
-    </TripConfigProvider>
+      </TripConfigProvider>
+    </AuthProvider>
   )
 }

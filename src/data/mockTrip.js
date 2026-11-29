@@ -5,8 +5,10 @@
 // payments live in Firestore now (src/lib/usePayments.js), not here.
 // Guide: Read_Me/HOW_TO_MAKE_CHANGES.md -> "Home & trip settings"
 //
-// Phase 1 placeholder. In Phase 2 this becomes a document read from
-// Firestore's trips/{tripId} instead of a hardcoded object — same shape.
+// This object is now only the one-time seed/offline fallback — the live
+// source of truth is the settings/trip Firestore document (see
+// TripConfigContext.jsx), which starts out equal to this and takes over the
+// moment the Owner saves a change from Admin.
 export const trip = {
   tripId: 'himachal-2026',
   tripName: 'Himachal Expedition 2026',
