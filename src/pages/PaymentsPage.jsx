@@ -1,36 +1,51 @@
 import { Train } from 'lucide-react'
 import { trainTickets } from '../data/mockTrainTickets'
-import { useAuth } from '../context/AuthContext'
 import { usePayments } from '../lib/usePayments'
 import PaymentSummaryCard from '../components/payments/PaymentSummaryCard'
 import MemberPaymentRow from '../components/payments/MemberPaymentRow'
 import SectionHeading from '../components/ui/SectionHeading'
 import Card from '../components/ui/Card'
 import StatusBadge from '../components/ui/StatusBadge'
-import { formatPaise } from '../lib/splitwise'
 
 export default function PaymentsPage() {
-  const { activeMembers } = useAuth()
-  const { packageTotalPaise, memberPayments, totalCollectedPaise } = usePayments()
+  const { requests, totalExpectedPaise, totalCollectedPaise } = usePayments()
 
   return (
     <div className="flex flex-col gap-6 px-4 pt-4">
       <div>
-        <SectionHeading title="Payments" subtitle="Transport contribution & package status" />
-        <PaymentSummaryCard
-          title="Transport contribution"
-          totalExpectedPaise={packageTotalPaise}
-          totalCollectedPaise={totalCollectedPaise}
-        />
-      </div>
-
-      <div>
-        <SectionHeading title="Member-wise status" />
-        <div className="flex flex-col gap-2">
-          {memberPayments.map((payment) => (
-            <MemberPaymentRow key={payment.uid} member={payment} payment={payment} />
-          ))}
-        </div>
+        <SectionHeading title="Payments" subtitle="Every payment request the Owner has posted" />
+        {requests.length === 0 ? (
+          <Card className="p-4">
+            <p className="text-xs text-slate-500">
+              No payment requests yet — the Owner posts one from Admin.
+            </p>
+          </Card>
+        ) : (
+          <div className="flex flex-col gap-5">
+            {requests.length > 1 && (
+              <PaymentSummaryCard
+                title="All requests combined"
+                totalExpectedPaise={totalExpectedPaise}
+                totalCollectedPaise={totalCollectedPaise}
+              />
+            )}
+            {requests.map((request) => (
+              <div key={request.requestId}>
+                <PaymentSummaryCard
+                  title={request.title}
+                  totalExpectedPaise={request.amountPaise}
+                  totalCollectedPaise={request.totalCollectedPaise}
+                />
+                {request.note && <p className="mt-2 text-xs text-slate-500">{request.note}</p>}
+                <div className="mt-3 flex flex-col gap-2">
+                  {request.memberPayments.map((payment) => (
+                    <MemberPaymentRow key={payment.uid} member={payment} payment={payment} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div>
@@ -56,20 +71,6 @@ export default function PaymentsPage() {
           ))}
         </div>
       </div>
-
-      <Card className="p-4">
-        <p className="text-sm font-medium text-white">Package total</p>
-        <p className="mt-2 text-xs text-slate-400">
-          Quoted total {formatPaise(packageTotalPaise)} · Collected so far{' '}
-          {formatPaise(totalCollectedPaise)} · Balance{' '}
-          {formatPaise(packageTotalPaise - totalCollectedPaise)}
-        </p>
-        <p className="mt-2 text-xs text-slate-500">
-          Split evenly across all {activeMembers.length} active traveller
-          {activeMembers.length === 1 ? '' : 's'} right now — see your own share and report a
-          payment from Profile.
-        </p>
-      </Card>
     </div>
   )
 }

@@ -62,8 +62,11 @@ export default function LiveLocationMap({ locations, members }) {
 
   const bounds = L.latLngBounds(pins.map((pin) => [pin.lat, pin.lng]))
 
+  // `isolate` boxes in Leaflet's own internal z-index (its zoom/attribution
+  // controls default to ~1000) so it can never render above the app's own
+  // fixed-position nav/sheets on mobile, no matter how high Leaflet sets it.
   return (
-    <div className="h-64 w-full overflow-hidden rounded-xl2">
+    <div className="isolate h-64 w-full overflow-hidden rounded-xl2">
       <MapContainer
         bounds={bounds}
         boundsOptions={{ padding: [40, 40], maxZoom: 14 }}

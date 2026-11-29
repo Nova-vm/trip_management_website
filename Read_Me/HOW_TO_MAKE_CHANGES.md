@@ -38,7 +38,7 @@ a small error card instead of taking down the whole app.
 | Itinerary | `src/pages/ItineraryPage.jsx` | `src/data/mockItinerary.js` | `src/components/itinerary/` |
 | Journey | `src/pages/JourneyPage.jsx` | `src/data/mockItinerary.js` (+ trip settings); live Firestore `locations`/`settings/app`, via `src/lib/useLocationSharing.js` | `src/components/journey/` |
 | Expenses | `src/pages/ExpensesPage.jsx` | live Firestore `expenses` collection, via `src/lib/useExpenses.js` | `src/components/expenses/` |
-| Payments | `src/pages/PaymentsPage.jsx` | live Firestore `payments`/`settings/payments`, via `src/lib/usePayments.js`; `src/data/mockTrainTickets.js` | `src/components/payments/` |
+| Payments | `src/pages/PaymentsPage.jsx` | live Firestore `paymentRequests` (each with `responses`/`proofs` subcollections), via `src/lib/usePayments.js`; `src/data/mockTrainTickets.js` | `src/components/payments/` |
 | Group | `src/pages/GroupPage.jsx` | live Firestore `members` collection, via `src/context/AuthContext.jsx` | `src/components/group/` |
 | Profile | `src/pages/ProfilePage.jsx` | your own live Firestore profile, via `src/context/AuthContext.jsx` | (no separate folder yet — simple enough to live in the page file) |
 | Admin | `src/pages/AdminPage.jsx` | reads from everywhere (it's the owner's overview) | (no separate folder yet) |
@@ -180,26 +180,47 @@ expense (delete + re-add covers it for now).
 
 ## Payments
 
-**What it shows:** transport-payment collection progress, each member's real payment status,
-and train ticket details — live from Firestore (added 2026-11-24, see `PROJECT_PLAN.md`
-§10.9).
+**What it shows:** every payment request the Owner has posted (e.g. "Hotel advance", "Bus
+fare"), each with its own collection progress and each member's real status on it, plus train
+ticket details — live from Firestore (multi-request model added 2026-11-29, see
+`PROJECT_PLAN.md` §10.11; originally added as a single package total on 2026-11-24, §10.9).
 
-**How the split actually works:** there's one Owner-set **package total**, split *evenly*
-across however many approved travellers (`activeMembers`) exist right **now** — not a
-hardcoded headcount. Approve or remove someone on Group/Admin and everyone's expected share
-recalculates on its own. This is the answer to the old "11 vs 9 travellers" open question in
-§5 of `PROJECT_PLAN.md` — the exact number stopped mattering once the split follows the real,
-live roster instead of a number typed in once.
+**How the split actually works:** each payment request has its own Owner-set amount, split
+*evenly* across however many approved travellers (`activeMembers`) exist right **now** — not a
+hardcoded headcount. Approve or remove someone on Group/Admin and every open request's expected
+share recalculates on its own. This is the answer to the old "11 vs 9 travellers" open question
+in §5 of `PROJECT_PLAN.md` — the exact number stopped mattering once the split follows the
+real, live roster instead of a number typed in once.
+
+**One-time submission, with proof (added 2026-11-29):** marking "I've paid my share" on a
+request (from **Profile**) also asks for a short comment and a photo/screenshot — but only
+the first time. Once submitted, there is no edit control shown, ever; `firestore.rules`
+backs this up server-side (a member can `create` their own response/proof docs but never
+`update` them), so it can't be bypassed from the browser console either. The only way to redo
+one is the Owner using the **Reset** button on Admin's review list, which deletes that
+member's submission entirely and puts them back to blank.
 
 **Common changes:**
-- Set or change the package total → as the Owner, Admin tab → "Package total" card. Updates
-  everyone's expected share immediately.
-- Mark someone paid, or approve a self-reported payment → as the Owner, Admin tab → "Payment
-  review" list. A member can also self-report "I've paid" from their own **Profile** tab,
-  which lands them here as "needs review" until you confirm it.
+- Post a new payment request → as the Owner, Admin tab → "Add payment request" card (title +
+  optional note + amount). It appears immediately on everyone's Payments/Profile.
+- Delete a whole payment request (e.g. wrong amount/title entered) → as the Owner, Admin tab →
+  "Add payment request" card → trash icon next to that request, below the form. This is
+  different from "Reset" below: delete removes the entire request for everyone (title, amount,
+  and every member's submission on it, cascading via `deletePaymentRequest()` in
+  `src/lib/usePayments.js`); Reset only clears one member's own submission so they can redo it,
+  leaving the request itself posted. Added 2026-11-29, see `PROJECT_PLAN.md` §10.12.
+- Review a submission, approve it, mark someone paid directly (no self-report, e.g. cash paid
+  outside the app), or reset a wrong submission → as the Owner, Admin tab → per-request
+  "Payment review" list. Expand a row to view that member's submitted comment/photo before
+  approving. These buttons disable themselves and show a brief "…ing" label while saving (fixed
+  2026-11-29 — they used to give no feedback mid-save, which could look like lag).
 - Change train ticket info → `src/data/mockTrainTickets.js` (unchanged, still mock).
-- All of this is real Firestore data now, via `src/lib/usePayments.js` (a **LOGIC FILE**) — no
-  file to hand-edit for a member's payment status anymore.
+- All of this is real Firestore data, via `src/lib/usePayments.js` (a **LOGIC FILE**) — no file
+  to hand-edit for a member's payment status anymore.
+- Photos are compressed client-side before upload (`src/lib/compressImage.js`) and stored
+  directly in Firestore as part of the proof document — there's no Firebase Storage involved
+  (it now requires the paid Blaze plan; see `PROJECT_PLAN.md` §10.11), so don't go looking for
+  an uploaded file anywhere — the image lives in the `proofs/{uid}` document itself.
 - Two data files exist but aren't used by any page yet — `src/data/mockHotels.js` and
   `src/data/mockTransport.js`. They're kept ready for a future "Hotel details" /
   "Transport details" screen; today that information is shown as plain text instead.
@@ -240,19 +261,25 @@ mock data involved.
 ## Profile
 
 **What it shows:** your own real name, email and role, live from your Firestore `members`
-document; your real transport-payment status (added 2026-11-24, with an "I've paid my share"
-button while it's still pending); your real shared-expenses balance; and a working Log out
-button.
+document; one card per real payment request with your status on it (added 2026-11-24, rebuilt
+2026-11-29 into the one-time-submission-with-proof model — see "Payments" above); your real
+shared-expenses balance; a self-service **Change password** control (added 2026-11-29); and a
+working Log out button.
 
 **Common changes:**
 - Name/role come from what you entered at sign-up. There's no in-app "edit my name" form yet —
   change it directly in the Firebase console (Firestore Database → `members` → your document)
   if you need to fix one.
-- The payment-status card reads the same `src/lib/usePayments.js` hook Admin/Payments use —
-  there's nothing to edit here, it's computed, not stored. Tapping "I've paid my share" moves
-  you into Admin's "Payment review" list as "needs review" until the Owner confirms it.
+- The payment cards read the same `src/lib/usePayments.js` hook Admin/Payments use — there's
+  nothing to edit here, it's computed, not stored. Submitting a comment + photo on a request is
+  one-time only (see "Payments" above) — once submitted, the form is replaced by a read-only
+  view of what you sent and its status; there's no edit/resubmit control, by design.
 - The expense-balance card is `computeBalances()` from `src/lib/splitwise.js` (same maths
   Expenses' balance card uses), filtered down to just your own `uid`.
+- **Change password** → type your current password plus the new one twice, right here, any
+  time — no email link needed, no Firebase console. This calls
+  `changePassword()` in `src/context/AuthContext.jsx` (a **LOGIC FILE**). Changing your login
+  **email** is a separate, rarer process, still manual — see "Login / Account" below.
 
 ## Login / Account
 
@@ -263,6 +290,13 @@ account box at the bottom of the desktop sidebar / top-right of the mobile heade
 - Change how the login/signup screen itself looks (logo, tagline, colors, layout, the Log
   in/Sign up toggle, form fields, button) → it's all in one file, `src/pages/LoginPage.jsx` —
   no separate components folder for this page yet.
+- **The "mountain dusk" background (added 2026-11-29):** the gradient sky, stars, and three
+  stacked mountain-silhouette SVG layers behind the login form live in the same file. No
+  images or external fonts involved — just Tailwind gradients/opacity on the
+  `navy`/`mountain`/`sunrise` color tokens (`tailwind.config.js`) plus hand-written inline
+  `<svg><polygon>` shapes, so it can't link-rot or need internet access. To retheme: change
+  those color tokens for a different mood, or edit the `STARS` array / polygon `points` for a
+  different sky or skyline. See `PROJECT_PLAN.md` §10.12.
 - Change the error messages shown for bad logins → the `ERROR_MESSAGES` map at the top of
   `src/pages/LoginPage.jsx`.
 - Change how the account box looks, or what the Logout button does →
@@ -299,8 +333,12 @@ they can't share a constant since one is JS and the other is Firestore's own rul
   `RequireAuth` in `App.jsx` take it from there. See `PROJECT_PLAN.md` §10.6.
 - **Changing/forgetting a password (added 2026-11-24) — this includes the Owner's own:**
   there's a "Forgot password?" link under the password field in Log in mode. Type the email,
-  tap it, check that inbox for a reset link — that's how the Owner (or anyone) changes their
-  password today; nothing to do in code or the Firebase console. See `PROJECT_PLAN.md` §10.7.
+  tap it, check that inbox for a reset link. See `PROJECT_PLAN.md` §10.7.
+- **Changing your password while logged in (added 2026-11-29):** you don't need the email link
+  at all anymore if you're already logged in and just know your current password — there's now
+  a **Change password** control right on the **Profile** tab (see "Profile" above). The two
+  options exist side by side: the email link is still there for when you've actually forgotten
+  it; the Profile control is the quicker path when you haven't. See `PROJECT_PLAN.md` §10.11.
 - **Does signup accept a fake/random email?** Yes, structurally — Firebase only checks the
   *shape* of an email (`someone@somewhere.tld`), not that it's real or that whoever typed it
   actually owns the inbox. We deliberately did **not** add a "must be Gmail" restriction — see
@@ -330,14 +368,26 @@ and announcement composing.
   switch — a "Follow switch / Force on / Force off" dropdown per active traveller, for the
   one-off case where you want someone's visibility to differ from everyone else's. See
   "Journey" above for the full feature.
-- **Package total card (added 2026-11-24):** the one number everyone's expected payment share
-  splits from, evenly across however many active travellers exist right now. This replaced
-  the old `tripConfig.packageTotalPaise` field — see `PROJECT_PLAN.md` §10.9.
-- **Payment review list (added 2026-11-24):** every active traveller's expected share, what
-  they've actually paid, and their status. "Approve" confirms a member's own self-reported
-  "I've paid" (sent from their Profile tab); "Mark paid" lets you record an offline/cash
-  payment directly. This is what makes the "Needs review" and "Transport collection" stats
-  above it real numbers instead of mock placeholders.
+- **Add payment request card (rebuilt 2026-11-29 from the old single "Package total" card,
+  see `PROJECT_PLAN.md` §10.11):** post any number of separate payment requests (title +
+  optional note + amount), each split evenly across however many active travellers exist right
+  now. Previously there was only ever one package total for the whole trip (§10.9) — now you
+  can post a second one later (e.g. "Bus fare" after "Hotel advance") without touching the
+  first. Each request listed below the form also has a trash icon to delete it entirely (added
+  2026-11-29, see "Payments" above and `PROJECT_PLAN.md` §10.12) — confirms first, then removes
+  the request and every member's submission on it, with nothing left to clean up by hand in the
+  Firebase console.
+- **Payment review list (rebuilt 2026-11-29):** grouped per request, every active traveller's
+  expected share, what they've actually paid, and their status. Expand a row to view a
+  submitted comment/photo before deciding. "Approve" confirms a member's own self-reported
+  "I've paid" (sent from their Profile tab, one-time only — see "Payments" above); "Mark paid"
+  lets you record an offline/cash payment directly with no self-report at all; "Reset" deletes
+  a member's submission entirely (their proof included) so they can redo it, for when they got
+  something wrong the first time. This is what makes the "Needs review" and "Transport
+  collection" stats above it real numbers instead of mock placeholders. All three buttons
+  disable themselves and show a brief "…ing" label while saving (fixed 2026-11-29 — previously
+  they gave no feedback while the request was in flight, which could look like lag or a stuck
+  button on a slower connection).
 - **Announcements card (added 2026-11-24):** a real compose form (title + message + Post) and
   the real posted list, each with a delete icon. Shows up on Home for everyone the instant you
   post, same live-list pattern as Expenses.
@@ -372,9 +422,13 @@ and announcement composing.
 - `src/lib/useLocationSharing.js` — Firestore wiring for live location capture/visibility,
   including the per-member override (see "Journey" above). Only touch this if you're
   intentionally changing how that works.
-- `src/lib/usePayments.js` — Firestore wiring for the real package-total split and per-member
-  payment tracking (see "Payments"/"Admin"/"Profile" above). Only touch this if you're
-  intentionally changing how payment tracking works.
+- `src/lib/usePayments.js` — Firestore wiring for payment requests, the even-split maths, and
+  each member's one-time response + proof (see "Payments"/"Admin"/"Profile" above). Only touch
+  this if you're intentionally changing how payment tracking works.
+- `src/lib/compressImage.js` — resizes and re-encodes a photo client-side before it's stored,
+  so payment-proof photos stay well under Firestore's 1MiB document limit with no Firebase
+  Storage involved. Only touch this if you're intentionally changing the size/quality
+  trade-off, or reusing it for a photo upload somewhere else.
 - `src/lib/useAnnouncements.js` — Firestore wiring for Admin-composed announcements (see
   "Admin"/"Home" above). Only touch this if you're intentionally changing how announcements
   are saved/loaded.
@@ -398,9 +452,12 @@ values, not code:
 3. In `src/data/mockItinerary.js`: replace the day-by-day plan (can be just 1 day for a short
    trip).
 4. Expenses and Payments both already start clean for a new trip (real Firestore data, not a
-   file) — delete old documents from the `expenses` and `payments` collections in the Firebase
-   console, and reset `settings/payments`'s `packageTotalPaise` to the new trip's total (or 0
-   until you know it).
+   file) — delete old documents from the `expenses` collection in the Firebase console. For
+   `paymentRequests`, use the in-app delete button instead (Admin → "Add payment request" card
+   → trash icon next to each posted request) — `deletePaymentRequest()` in
+   `src/lib/usePayments.js` now cascades the delete to that request's `responses`/`proofs`
+   subcollections automatically (added 2026-11-29), so there's nothing left to clean up by hand.
+   Then post the new trip's payment request(s) fresh from Admin.
 5. Same for live locations: delete old documents from the `locations` collection (old pins from
    the last trip), and reset `settings/app`'s `locationSharingEnabled` to `false` and any
    `locationOverride` fields on `members/{uid}` docs if you want the new trip to start clean.

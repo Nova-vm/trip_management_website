@@ -15,14 +15,17 @@ export default function HomePage() {
   const { tripConfig } = useTripConfig()
   const { announcements } = useAnnouncements()
   const { expenses } = useExpenses()
-  const { memberPayments } = usePayments()
+  const { requests } = usePayments()
   const phase = getTripPhase(tripConfig)
   const activeDayNumber = getActiveDayNumber(itineraryDays)
   const activeDay = itineraryDays.find((day) => day.dayNumber === activeDayNumber)
   const highlightedDay = activeDay ?? itineraryDays[0]
 
   const totalExpensesPaise = expenses.reduce((sum, expense) => sum + expense.amountInPaise, 0)
-  const pendingPayments = memberPayments.filter((payment) => payment.status !== 'paid').length
+  const allMemberPayments = requests.flatMap((request) => request.memberPayments)
+  const pendingPayments = allMemberPayments.filter((payment) => payment.status !== 'paid').length
+  const pendingPaymentsValue =
+    requests.length === 0 ? 'None yet' : `${pendingPayments} of ${allMemberPayments.length}`
 
   return (
     <div className="flex flex-col gap-5 pb-4">
@@ -58,7 +61,7 @@ export default function HomePage() {
           to="/payments"
           icon={Wallet}
           label="Pending payments"
-          value={`${pendingPayments} of ${memberPayments.length}`}
+          value={pendingPaymentsValue}
           hint="Transport contribution"
         />
       </div>

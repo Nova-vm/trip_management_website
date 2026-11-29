@@ -7,6 +7,7 @@ import {
   Megaphone,
   Settings,
   Save,
+  Plus,
   UserCheck,
   MapPin,
   IndianRupee,
@@ -32,8 +33,18 @@ export default function AdminPage() {
   const { tripConfig, updateTripConfig } = useTripConfig()
   const { sharingEnabled, setSharingEnabled } = useLocationSharing()
   const { expenses } = useExpenses()
-  const { packageTotalPaise, memberPayments, totalCollectedPaise, needsReview, setPackageTotal, setMemberPayment } =
-    usePayments()
+  const {
+    requests,
+    totalExpectedPaise,
+    totalCollectedPaise,
+    needsReview,
+    createPaymentRequest,
+    deletePaymentRequest,
+    approvePayment,
+    markPaidDirectly,
+    resetMemberPayment,
+    getProof,
+  } = usePayments()
   const { announcements, postAnnouncement, deleteAnnouncement } = useAnnouncements()
 
   if (!isOwner) {
@@ -50,7 +61,7 @@ export default function AdminPage() {
 
   const pendingMembers = members.filter((member) => !member.active)
   const totalExpensePaise = expenses.reduce((sum, expense) => sum + expense.amountInPaise, 0)
-  const collectionPct = packageTotalPaise > 0 ? Math.round((totalCollectedPaise / packageTotalPaise) * 100) : 0
+  const collectionPct = totalExpectedPaise > 0 ? Math.round((totalCollectedPaise / totalExpectedPaise) * 100) : 0
 
   function handleApprove(uid) {
     approveMember(uid).catch(() => {
@@ -80,21 +91,42 @@ export default function AdminPage() {
     })
   }
 
-  function handleSetPackageTotal(rupees) {
-    setPackageTotal(Math.round(Number(rupees) * 100)).catch(() => {
-      window.alert('Could not save this — make sure the latest firestore.rules has been published in the Firebase console.')
+  // These three `return` their promise (instead of firing it and forgetting)
+  // so PaymentReviewRow's busy state below can actually wait on them — that
+  // wait is what makes Approve/Mark paid/Reset show "…ing" instead of
+  // sitting there looking unresponsive until Firestore's round-trip lands.
+  function handleApprovePayment(requestId, payment) {
+    return approvePayment(requestId, payment.uid).catch(() => {
+      window.alert('Could not approve this — make sure the latest firestore.rules has been published in the Firebase console.')
     })
   }
 
-  function handleMarkPaid(payment) {
-    setMemberPayment(payment.uid, { amountPaidPaise: payment.expectedAmountPaise, status: 'paid' }).catch(() => {
+  function handleMarkPaidDirectly(requestId, payment) {
+    return markPaidDirectly(requestId, payment.uid, payment.expectedAmountPaise).catch(() => {
       window.alert('Could not update this — make sure the latest firestore.rules has been published in the Firebase console.')
     })
   }
 
-  function handleApprovePayment(payment) {
-    setMemberPayment(payment.uid, { amountPaidPaise: payment.amountPaidPaise, status: 'paid' }).catch(() => {
-      window.alert('Could not approve this — make sure the latest firestore.rules has been published in the Firebase console.')
+  function handleResetPayment(requestId, payment) {
+    const ok = window.confirm(
+      `Reset ${payment.name}'s submission for this request?\n\nThis deletes their comment and photo — they'll need to redo it from scratch.`,
+    )
+    if (!ok) return Promise.resolve()
+    return resetMemberPayment(requestId, payment.uid).catch(() => {
+      window.alert('Could not reset this — make sure the latest firestore.rules has been published in the Firebase console.')
+    })
+  }
+
+  // Deletes the WHOLE request (not just one member's submission — that's
+  // Reset above). Distinct confirm wording on purpose, so the Owner never
+  // mixes the two up.
+  function handleDeletePaymentRequest(request) {
+    const ok = window.confirm(
+      `Delete "${request.title}" (${formatPaise(request.amountPaise)})? This removes it for everyone, including any comments/photos already submitted for it — this can't be undone.`,
+    )
+    if (!ok) return Promise.resolve()
+    return deletePaymentRequest(request.requestId).catch(() => {
+      window.alert('Could not delete this — make sure the latest firestore.rules has been published in the Firebase console.')
     })
   }
 
@@ -118,7 +150,11 @@ export default function AdminPage() {
 
       <LocationOverridesCard members={activeMembers} onSetOverride={handleSetOverride} />
 
-      <PackageTotalCard key={packageTotalPaise} packageTotalPaise={packageTotalPaise} onSave={handleSetPackageTotal} />
+      <AddPaymentRequestCard
+        requests={requests}
+        onCreate={createPaymentRequest}
+        onDelete={handleDeletePaymentRequest}
+      />
 
       <div className="grid grid-cols-2 gap-3">
         <StatCard icon={Users} label="Active" value={`${activeMembers.length} / ${tripConfig.totalMembers}`} />
@@ -129,17 +165,20 @@ export default function AdminPage() {
 
       <Card className="p-4">
         <p className="text-sm font-medium text-white">Transport collection</p>
-        <ProgressBar value={totalCollectedPaise} max={Math.max(packageTotalPaise, 1)} className="mt-3" />
+        <ProgressBar value={totalCollectedPaise} max={Math.max(totalExpectedPaise, 1)} className="mt-3" />
         <p className="mt-2 text-xs text-slate-500">
-          {formatPaise(totalCollectedPaise)} of {formatPaise(packageTotalPaise)} collected — split evenly
-          across {activeMembers.length} active traveller{activeMembers.length === 1 ? '' : 's'} right now.
+          {formatPaise(totalCollectedPaise)} of {formatPaise(totalExpectedPaise)} collected across{' '}
+          {requests.length} payment request{requests.length === 1 ? '' : 's'} — split evenly across{' '}
+          {activeMembers.length} active traveller{activeMembers.length === 1 ? '' : 's'} right now.
         </p>
       </Card>
 
       <PaymentReviewCard
-        memberPayments={memberPayments}
-        onMarkPaid={handleMarkPaid}
+        requests={requests}
         onApprove={handleApprovePayment}
+        onMarkPaid={handleMarkPaidDirectly}
+        onReset={handleResetPayment}
+        getProof={getProof}
       />
 
       <AnnouncementsCard
@@ -278,98 +317,249 @@ function LocationOverridesCard({ members, onSetOverride }) {
   )
 }
 
-function PackageTotalCard({ packageTotalPaise, onSave }) {
-  const [value, setValue] = useState(String(packageTotalPaise / 100))
-  const [saved, setSaved] = useState(false)
+function AddPaymentRequestCard({ requests, onCreate, onDelete }) {
+  const [title, setTitle] = useState('')
+  const [note, setNote] = useState('')
+  const [rupees, setRupees] = useState('')
+  const [posting, setPosting] = useState(false)
 
   function handleSubmit(event) {
     event.preventDefault()
-    onSave(value)
-    setSaved(true)
+    if (!title.trim() || !rupees) return
+    setPosting(true)
+    onCreate({ title: title.trim(), note: note.trim(), amountPaise: Math.round(Number(rupees) * 100) })
+      .then(() => {
+        setTitle('')
+        setNote('')
+        setRupees('')
+      })
+      .catch(() => {
+        window.alert('Could not add this — make sure the latest firestore.rules has been published in the Firebase console.')
+      })
+      .finally(() => setPosting(false))
   }
 
   return (
     <Card className="p-4">
       <p className="flex items-center gap-2 text-sm font-medium text-white">
-        <IndianRupee className="h-4 w-4 text-mountain-400" /> Package total
+        <IndianRupee className="h-4 w-4 text-mountain-400" /> Payment requests
       </p>
       <p className="mt-1 text-xs text-slate-500">
-        The one number every traveller's expected share is split from, evenly across however many
-        active travellers there are right now. Change the headcount by approving/removing
-        travellers above — every share updates on its own, no need to retype anything here.
+        Post as many separate charges as you need over the trip (hotel advance, bus fare, …) —
+        each one splits evenly across however many active travellers there are right now. Change
+        the headcount by approving/removing travellers above — every share updates on its own.
       </p>
-      <form onSubmit={handleSubmit} className="mt-3 flex items-end gap-2">
-        <label className="flex flex-1 flex-col gap-1 text-xs text-slate-400">
-          Total (₹)
-          <input
-            type="number"
-            min="0"
-            step="1"
-            value={value}
-            onChange={(event) => {
-              setValue(event.target.value)
-              setSaved(false)
-            }}
-            className="rounded-lg border border-white/10 bg-navy-900 px-3 py-2 text-sm text-white outline-none focus:border-mountain-400"
-          />
-        </label>
-        <button
-          type="submit"
-          className="flex items-center justify-center gap-2 rounded-lg bg-mountain-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-mountain-400"
-        >
-          <Save className="h-4 w-4" /> {saved ? 'Saved' : 'Save'}
-        </button>
+      <form onSubmit={handleSubmit} className="mt-3 flex flex-col gap-2">
+        <input
+          type="text"
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          placeholder="Title (e.g. Hotel advance)"
+          className="rounded-lg border border-white/10 bg-navy-900 px-3 py-2 text-sm text-white outline-none focus:border-mountain-400"
+        />
+        <input
+          type="text"
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          placeholder="Note (optional)"
+          className="rounded-lg border border-white/10 bg-navy-900 px-3 py-2 text-sm text-white outline-none focus:border-mountain-400"
+        />
+        <div className="flex items-end gap-2">
+          <label className="flex flex-1 flex-col gap-1 text-xs text-slate-400">
+            Amount (₹)
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={rupees}
+              onChange={(event) => setRupees(event.target.value)}
+              className="rounded-lg border border-white/10 bg-navy-900 px-3 py-2 text-sm text-white outline-none focus:border-mountain-400"
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={posting}
+            className="flex items-center justify-center gap-2 rounded-lg bg-mountain-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-mountain-400 disabled:opacity-50"
+          >
+            <Plus className="h-4 w-4" /> {posting ? 'Adding…' : 'Add'}
+          </button>
+        </div>
       </form>
+
+      {requests.length > 0 && (
+        <div className="mt-4 flex flex-col gap-1.5">
+          {requests.map((request) => (
+            <PaymentRequestRow key={request.requestId} request={request} onDelete={onDelete} />
+          ))}
+        </div>
+      )}
     </Card>
   )
 }
 
-function PaymentReviewCard({ memberPayments, onMarkPaid, onApprove }) {
+function PaymentRequestRow({ request, onDelete }) {
+  const [deleting, setDeleting] = useState(false)
+
+  function handleDelete() {
+    setDeleting(true)
+    onDelete(request).finally(() => setDeleting(false))
+  }
+
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-lg bg-white/5 p-2.5">
+      <p className="truncate text-xs text-slate-300">{request.title}</p>
+      <div className="flex shrink-0 items-center gap-2">
+        <p className="text-xs text-slate-500">{formatPaise(request.amountPaise)}</p>
+        <button
+          type="button"
+          onClick={handleDelete}
+          disabled={deleting}
+          aria-label={`Delete ${request.title}`}
+          className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-status-disputed/20 hover:text-status-disputed disabled:opacity-50"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function PaymentReviewCard({ requests, onApprove, onMarkPaid, onReset, getProof }) {
   return (
     <Card className="p-4">
       <p className="flex items-center gap-2 text-sm font-medium text-white">
         <Wallet className="h-4 w-4 text-mountain-400" /> Payment review
       </p>
       <p className="mt-1 text-xs text-slate-500">
-        Each traveller's even share of the package total above. Approve a self-reported payment,
-        or mark someone paid directly if they paid you outside the app.
+        Check a member's comment + photo before approving, or mark someone paid directly if they
+        paid you outside the app. Resetting deletes their submission so they can redo it.
       </p>
-      {memberPayments.length === 0 ? (
-        <p className="mt-3 text-xs text-slate-500">No active travellers yet.</p>
+      {requests.length === 0 ? (
+        <p className="mt-3 text-xs text-slate-500">No payment requests yet — add one above.</p>
       ) : (
-        <div className="mt-3 flex flex-col gap-2">
-          {memberPayments.map((payment) => (
-            <div key={payment.uid} className="flex items-center gap-3 rounded-xl2 bg-navy-800/40 p-3">
-              <Avatar name={payment.name} size="sm" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-white">{payment.name}</p>
-                <p className="text-xs text-slate-500">
-                  {formatPaise(payment.amountPaidPaise)} / {formatPaise(payment.expectedAmountPaise)}
-                </p>
+        <div className="mt-3 flex flex-col gap-4">
+          {requests.map((request) => (
+            <div key={request.requestId}>
+              <p className="text-xs font-medium text-slate-400">{request.title}</p>
+              <div className="mt-1.5 flex flex-col gap-2">
+                {request.memberPayments.length === 0 ? (
+                  <p className="text-xs text-slate-500">No active travellers yet.</p>
+                ) : (
+                  request.memberPayments.map((payment) => (
+                    <PaymentReviewRow
+                      key={payment.uid}
+                      requestId={request.requestId}
+                      payment={payment}
+                      onApprove={onApprove}
+                      onMarkPaid={onMarkPaid}
+                      onReset={onReset}
+                      getProof={getProof}
+                    />
+                  ))
+                )}
               </div>
-              <StatusBadge status={payment.status} />
-              {payment.status === 'under_verification' ? (
-                <button
-                  type="button"
-                  onClick={() => onApprove(payment)}
-                  className="flex shrink-0 items-center gap-1 rounded-lg bg-status-completed/20 px-2.5 py-1.5 text-xs font-medium text-status-completed transition-colors hover:bg-status-completed/30"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Approve
-                </button>
-              ) : payment.status !== 'paid' ? (
-                <button
-                  type="button"
-                  onClick={() => onMarkPaid(payment)}
-                  className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-white/20"
-                >
-                  Mark paid
-                </button>
-              ) : null}
             </div>
           ))}
         </div>
       )}
     </Card>
+  )
+}
+
+function PaymentReviewRow({ requestId, payment, onApprove, onMarkPaid, onReset, getProof }) {
+  const [expanded, setExpanded] = useState(false)
+  const [proof, setProof] = useState(null)
+  const [busy, setBusy] = useState(false)
+
+  function handleToggleProof() {
+    if (!expanded && !proof) {
+      getProof(requestId, payment.uid).then(setProof)
+    }
+    setExpanded((value) => !value)
+  }
+
+  // Shared by Approve/Mark paid/Reset below — without this, tapping one of
+  // these gave no visible feedback until Firestore's round-trip landed and
+  // the collectionGroup listener echoed the change back, which read as
+  // "laggy" on a slower connection. Disabling + relabeling while busy fixes
+  // that, and also stops a second tap from firing mid-write.
+  function runAction(promise) {
+    setBusy(true)
+    promise.finally(() => setBusy(false))
+  }
+
+  return (
+    <div className="rounded-xl2 bg-navy-800/40 p-3">
+      <div className="flex items-center gap-3">
+        <Avatar name={payment.name} size="sm" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium text-white">{payment.name}</p>
+          <p className="text-xs text-slate-500">
+            {formatPaise(payment.amountPaidPaise)} / {formatPaise(payment.expectedAmountPaise)}
+          </p>
+        </div>
+        <StatusBadge status={payment.status} />
+      </div>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {payment.status === 'under_verification' && (
+          <button
+            type="button"
+            onClick={handleToggleProof}
+            className="rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-white/20"
+          >
+            {expanded ? 'Hide proof' : 'View proof'}
+          </button>
+        )}
+        {payment.status === 'under_verification' && (
+          <button
+            type="button"
+            onClick={() => runAction(onApprove(requestId, payment))}
+            disabled={busy}
+            className="flex items-center gap-1 rounded-lg bg-status-completed/20 px-2.5 py-1.5 text-xs font-medium text-status-completed transition-colors hover:bg-status-completed/30 disabled:opacity-50"
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" /> {busy ? 'Approving…' : 'Approve'}
+          </button>
+        )}
+        {payment.status === 'pending' && (
+          <button
+            type="button"
+            onClick={() => runAction(onMarkPaid(requestId, payment))}
+            disabled={busy}
+            className="rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-white/20 disabled:opacity-50"
+          >
+            {busy ? 'Marking…' : 'Mark paid'}
+          </button>
+        )}
+        {payment.status !== 'pending' && (
+          <button
+            type="button"
+            onClick={() => runAction(onReset(requestId, payment))}
+            disabled={busy}
+            className="flex items-center gap-1 rounded-lg bg-status-disputed/20 px-2.5 py-1.5 text-xs font-medium text-status-disputed transition-colors hover:bg-status-disputed/30 disabled:opacity-50"
+          >
+            <Trash2 className="h-3.5 w-3.5" /> {busy ? 'Resetting…' : 'Reset'}
+          </button>
+        )}
+      </div>
+      {expanded && (
+        <div className="mt-2 flex flex-col gap-2">
+          {proof ? (
+            <>
+              <p className="rounded-lg bg-white/5 p-2.5 text-xs text-slate-300">{proof.comment}</p>
+              {proof.photoDataUrl && (
+                <img
+                  src={proof.photoDataUrl}
+                  alt={`${payment.name}'s proof`}
+                  className="h-32 w-full rounded-lg object-cover"
+                />
+              )}
+            </>
+          ) : (
+            <p className="text-xs text-slate-500">Loading…</p>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 

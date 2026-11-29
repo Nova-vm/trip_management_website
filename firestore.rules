@@ -106,24 +106,60 @@ service cloud.firestore {
       allow write: if isOwner();
     }
 
-    match /payments/{uid} {
-      // Any logged-in traveller can see every payment record (needed for
-      // Admin's review list and the "needs review"/collected totals). A
-      // member can only ever self-report their OWN payment into
-      // 'under_verification' — never straight to 'paid', and never anyone
-      // else's doc. Only the Owner's review can actually confirm a payment.
+    match /paymentRequests/{requestId} {
+      // Replaces the old single settings/payments total (see
+      // PROJECT_PLAN.md §10.11) — the Owner can now post any number of
+      // separate charges over the trip (e.g. "Hotel advance", then later
+      // "Bus fare"), each split evenly across however many active
+      // travellers exist right now. Everyone needs to read the list; only
+      // the Owner creates/edits/removes one.
       allow read: if request.auth != null;
-      allow create, update: if request.auth != null &&
-        (isOwner() ||
-          (request.auth.uid == uid && request.resource.data.status == 'under_verification'));
-      allow delete: if isOwner();
-    }
+      allow create, update, delete: if isOwner();
 
-    match /settings/payments {
-      // Same pattern as settings/app: everyone needs to read the package
-      // total (it drives everyone's expected share), only the Owner sets it.
-      allow read: if request.auth != null;
-      allow write: if isOwner();
+      match /responses/{uid} {
+        // Status + amount stay group-readable, same precedent as the old
+        // flat payments/{uid} collection (needed for Admin's review list
+        // and everyone's "who's paid" view on Payments). A member can
+        // CREATE their own response exactly once — status must start at
+        // 'under_verification', amount must match their real even share,
+        // never someone else's doc — but there is deliberately no update
+        // rule for a member here, only for the Owner. That's what makes a
+        // submission one-shot: a member can't silently edit or re-submit
+        // after the fact, only the Owner can change the status (to
+        // approve) or delete it (to force a redo). See §10.11.
+        // The Owner can also create a response directly — marking someone
+        // paid who paid outside the app, with no self-report at all, same
+        // capability the old flat payments/{uid} collection had. Not
+        // validating amountPaidPaise against the request total here:
+        // equalSplit()'s remainder distribution depends on the ordered
+        // member list, which rules can't see. Same precedent as
+        // expenses/{expenseId} above — rules check identity and workflow
+        // state, not the amount itself; the Owner's own eyes on the proof
+        // photo are what actually confirm a real self-reported payment.
+        allow read: if request.auth != null;
+        allow create: if request.auth != null &&
+          ((request.auth.uid == uid && request.resource.data.status == 'under_verification') ||
+            isOwner());
+        allow update, delete: if isOwner();
+      }
+
+      match /proofs/{uid} {
+        // Deliberately a SEPARATE doc from responses/{uid} above: Firestore
+        // rules can't expose some fields of one document publicly and
+        // others privately, so the only way to keep status/amount public
+        // while keeping the comment+photo private is two documents. Only
+        // the Owner or the member themselves can ever read a proof — no
+        // one else in the group sees another member's comment/screenshot.
+        // Same one-shot pattern as responses/{uid}: a member can create
+        // their own proof once, never update it; only the Owner can delete
+        // it (paired with deleting the matching response, to reset them).
+        allow read: if request.auth != null && (isOwner() || request.auth.uid == uid);
+        allow create: if request.auth != null && request.auth.uid == uid &&
+          request.resource.data.comment.size() <= 200 &&
+          request.resource.data.photoDataUrl.size() <= 700000;
+        allow update: if false;
+        allow delete: if isOwner();
+      }
     }
 
     match /announcements/{id} {

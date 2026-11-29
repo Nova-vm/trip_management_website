@@ -756,3 +756,97 @@ without recreating the whole backend (not something anyone asked for). The deplo
 guides (`GITHUB_DEPLOY_GUIDE.md`, `GIT_AND_VSCODE_GUIDE.md`) also weren't touched — their
 mentions of the old name are just prose describing the deploy process, not something that
 needs to track the brand 1:1.
+
+### 10.11 Multi-request payments with proof, one-time submission, password change, map overlap fix — 2026-11-29
+
+- **Payments is no longer a single package total.** The Owner can now post any number of
+  separate payment requests from Admin (e.g. "Hotel advance", then later "Bus fare"), each
+  with its own title, optional note, and amount — split evenly across however many active
+  members exist right now, same remainder-safe `equalSplit()` math as before. Replaces
+  `settings/payments` + the flat `payments/{uid}` collection (§10.9) with a `paymentRequests`
+  collection, each holding its own `responses/{uid}` and `proofs/{uid}` subcollections. See
+  `src/lib/usePayments.js`.
+- **A member can submit proof exactly once per request.** Marking a request paid now also asks
+  for a short comment (200 characters max) and a photo/screenshot — but only the first time.
+  `firestore.rules` grants a member `create` on their own `responses/{uid}` and `proofs/{uid}`
+  docs but never `update`, so there's no self-edit button to remove — the one-shot rule is
+  enforced server-side, not just by hiding a button. The only way to redo a submission is the
+  Owner deleting it (the new "Reset" button on Admin's Payment review list), which wipes both
+  docs and puts that member back to blank.
+- **Status is public, proof is private.** Splitting each member's data into two separate
+  documents (`responses/{uid}` for status+amount, `proofs/{uid}` for comment+photo) is what
+  makes this possible — Firestore can't expose some fields of one document publicly and
+  others privately, only whole documents. Everyone can see who's paid on Payments/Home/Admin;
+  only the Owner and that one member can ever read their comment or photo.
+- **No Firebase Storage — photos are compressed and embedded directly in Firestore.** Google
+  now requires the paid Blaze plan for Storage even at free-tier-sized usage, so a photo never
+  leaves the Spark free tier: `src/lib/compressImage.js` resizes it to at most 1000px and
+  re-encodes as JPEG client-side (retrying once at a lower quality if needed), capped at
+  ~700KB as a base64 data URL — comfortably under Firestore's 1MiB-per-document limit once
+  stored alongside the comment. `firestore.rules` double-checks both size limits
+  (`comment.size() <= 200`, `photoDataUrl.size() <= 700000`) server-side too.
+- **The Owner can still mark someone paid directly**, with no self-report or proof at all (paid
+  in cash outside the app) — `markPaidDirectly()`, the same capability the old
+  `setMemberPayment()` had, just moved onto the new per-request model.
+- **Password is now changeable from Profile**, not just via the "forgot password" email link.
+  `AuthContext.jsx`'s new `changePassword()` re-authenticates with the current password first
+  (Firebase requires a freshly-verified session before it'll accept a new one), then calls
+  Firebase's `updatePassword()`. The login **email** stays out of scope on purpose — it's
+  hardcoded as `OWNER_EMAIL` in two places (`AuthContext.jsx` and `firestore.rules`'s `isOwner()`,
+  see §10.5) and changing it without republishing rules would lock the Owner out of Admin; that
+  stays the existing rare, manual, two-file process documented in `HOW_TO_MAKE_CHANGES.md`.
+- **Fixed a mobile layout bug:** opening the bottom-nav "More" sheet after interacting with the
+  Journey page's live map could show the map rendering on top of it. Leaflet's own zoom/
+  attribution controls default to a high internal z-index (~1000) with no stacking context of
+  their own to contain them; adding Tailwind's `isolate` class to the map's wrapper div in
+  `src/components/journey/LiveLocationMap.jsx` boxes Leaflet's z-index in locally, so it can
+  never climb above the app's own fixed-position nav/sheets. One class, no layout changes
+  anywhere else.
+
+**Deliberately left untouched:** the Expenses/Splitwise feature (`useExpenses.js`,
+`splitwise.js`'s balance/settlement math) — this was a request about the Payments feature
+specifically, not the shared-expense tracker; the two remain unrelated. Also not built this
+round: in-app changing of the Owner's login *email* (see above) — deleting a whole misposted
+payment request was added in §10.12 below.
+
+**One manual step you still need to do:** publish the updated `firestore.rules` in the Firebase
+console (Build → Firestore Database → Rules → paste → Publish) — none of the new Payments
+behavior works for anyone but you until this is done, same as every other rules change in this
+project.
+
+### 10.12 Delete a whole payment request, fix Admin button lag, Login page redesign — 2026-11-29
+
+- **A payment request can now be deleted entirely**, not just reset per-member. `AddPaymentRequestCard`
+  on Admin shows a small trash icon next to each request (same visual pattern as the
+  Announcements delete button); confirming calls the new `deletePaymentRequest()` in
+  `src/lib/usePayments.js`. Firestore never auto-deletes subcollections when a parent document
+  is removed, so this function first `getDocs()`s every doc under that request's `responses`
+  and `proofs` subcollections, then deletes all of them plus the request itself in one
+  `writeBatch` — nothing orphaned is left behind. No `firestore.rules` change was needed: the
+  Owner already had `delete` on all three levels (the request, every `responses/{uid}`, every
+  `proofs/{uid}`) from §10.11, since cascade-deleting is just the Owner deleting documents they
+  already had permission to delete individually. This is intentionally a separate action from
+  "Reset" (which only clears one member's own submission within a request that stays posted) —
+  kept as two distinctly-labelled buttons so the Owner can't confuse "remove this request for
+  everyone" with "let this one person redo their submission".
+- **Fixed perceived lag on Approve / Mark paid / Reset.** Root cause: `AdminPage.jsx`'s handlers
+  for these three fired their Firestore write but never returned the promise, and
+  `PaymentReviewRow` had no busy/disabled state on any of the three buttons — so tapping one
+  gave zero visual feedback until the write round-tripped and the `collectionGroup('responses')`
+  listener echoed back, which read as unresponsive on a slower connection (and risked a second
+  tap mid-write). Fixed by returning the promise from each handler and adding a shared
+  `runAction()` busy flag in `PaymentReviewRow` that disables the tapped button and relabels it
+  ("Approving…" / "Marking…" / "Resetting…") until the write finishes — the same pattern every
+  other async button in this app (Add, Post, Change password) already used.
+- **Login page redesign — Himachal "mountain dusk" look.** Purely visual; no auth logic changed.
+  `src/pages/LoginPage.jsx` now sits in front of a layered backdrop built entirely from existing
+  Tailwind tokens and inline SVG (no images, no new dependencies, nothing that can link-rot): a
+  navy-to-mountain-blue vertical gradient, a low-opacity `sunrise` glow near the bottom
+  suggesting dawn/dusk light on the horizon, a handful of pulsing star dots in the upper third,
+  and three stacked SVG mountain-ridge silhouettes (lightest/smallest in back, darkest/tallest
+  flush to the bottom in front) for depth. The header and form card sit above all of it in a
+  `relative z-10` layer, the card background is now a translucent `bg-navy-800/90` with
+  `backdrop-blur-sm` so the gradient shows through faintly, and both fade/slide in on load via
+  `framer-motion` (already a dependency, already used elsewhere). Every field, button, the
+  login/signup toggle, show/hide password, "Forgot password?", and error/reset messaging work
+  exactly as before.

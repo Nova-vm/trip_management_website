@@ -9,6 +9,9 @@ import {
   signOut,
   updateProfile,
   sendPasswordResetEmail,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  updatePassword,
 } from 'firebase/auth'
 import { doc, setDoc, collection, onSnapshot, serverTimestamp, updateDoc, deleteDoc } from 'firebase/firestore'
 import { auth, db } from '../lib/firebase'
@@ -110,6 +113,24 @@ export function AuthProvider({ children }) {
     return sendPasswordResetEmail(auth, email.trim().toLowerCase())
   }
 
+  // Self-serve password change from inside the app (Profile) — the "some
+  // commonplace where I should directly do and change" the Owner asked
+  // for, so changing it doesn't need the Owner's own inbox each time.
+  // Firebase requires a session to be freshly verified before it'll let
+  // you set a new password, hence re-authenticating with the CURRENT
+  // password first; a wrong current password surfaces as the same
+  // auth/wrong-password-style error ProfilePage already knows how to show.
+  // The login EMAIL is not changeable here on purpose — it's hardcoded as
+  // OWNER_EMAIL above and inside firestore.rules' isOwner(), so changing it
+  // needs both files updated and firestore.rules republished by hand. See
+  // Read_Me/HOW_TO_MAKE_CHANGES.md -> "Login / Account".
+  function changePassword(currentPassword, newPassword) {
+    const credential = EmailAuthProvider.credential(auth.currentUser.email, currentPassword)
+    return reauthenticateWithCredential(auth.currentUser, credential).then(() =>
+      updatePassword(auth.currentUser, newPassword),
+    )
+  }
+
   // Owner-only actions (also enforced server-side by firestore.rules, so
   // these can't be bypassed by someone editing the frontend JS).
   function approveMember(uid) {
@@ -147,6 +168,7 @@ export function AuthProvider({ children }) {
     logIn,
     logOut,
     resetPassword,
+    changePassword,
     approveMember,
     removeMember,
     setMemberLocationOverride,

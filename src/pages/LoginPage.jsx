@@ -1,8 +1,25 @@
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import { Mountain, Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import LoadingScreen from '../components/ui/LoadingScreen'
+
+// A handful of fixed-position "stars" for the night-sky backdrop below —
+// plain numbers (not random on every render) so they don't jump around
+// whenever this component re-renders (e.g. on every keystroke in the form).
+const STARS = [
+  { top: '6%', left: '12%', delay: '0s' },
+  { top: '14%', left: '82%', delay: '0.4s' },
+  { top: '9%', left: '45%', delay: '0.8s' },
+  { top: '22%', left: '68%', delay: '1.2s' },
+  { top: '4%', left: '28%', delay: '0.2s' },
+  { top: '18%', left: '8%', delay: '1.6s' },
+  { top: '26%', left: '90%', delay: '0.6s' },
+  { top: '11%', left: '58%', delay: '1s' },
+  { top: '30%', left: '35%', delay: '1.4s' },
+  { top: '16%', left: '20%', delay: '0.3s' },
+]
 
 // EDIT HERE — the error text shown for each Firebase error code. Add more
 // codes here (as you hit them) to keep messages in plain English instead of
@@ -74,14 +91,69 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-6 px-4">
-      <div className="text-center">
-        <Mountain className="mx-auto h-9 w-9 text-mountain-400" />
-        <p className="mt-2 font-display text-xl font-semibold text-white">TRIPVISER</p>
-        <p className="text-sm text-slate-400">Himachal Expedition 2026</p>
-      </div>
+    // Himachal "mountain dusk" backdrop — see Read_Me/HOW_TO_MAKE_CHANGES.md
+    // -> "Login / Account" for how to retheme the gradient/stars/SVG ridges
+    // below. Everything in this decorative layer is plain Tailwind +
+    // inline SVG (no images, no new dependencies), so it can't go stale or
+    // break offline.
+    <div className="relative min-h-screen overflow-hidden bg-navy-950">
+      <div className="absolute inset-0 bg-gradient-to-b from-navy-950 via-navy-900 to-mountain-600" />
+      <div className="absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-sunrise-500/30 via-sunrise-400/10 to-transparent" />
 
-      <form onSubmit={handleSubmit} className="w-full max-w-sm rounded-2xl bg-navy-800 p-5">
+      {STARS.map((star, index) => (
+        <div
+          key={index}
+          className="absolute h-1 w-1 rounded-full bg-white/80 animate-pulse"
+          style={{ top: star.top, left: star.left, animationDelay: star.delay }}
+        />
+      ))}
+
+      <svg
+        viewBox="0 0 1440 400"
+        preserveAspectRatio="none"
+        className="absolute bottom-0 h-32 w-full opacity-30"
+      >
+        <polygon
+          className="fill-mountain-600"
+          points="0,260 90,210 180,250 280,190 380,230 480,170 600,220 700,160 820,210 920,180 1040,230 1140,190 1260,240 1360,200 1440,230 1440,400 0,400"
+        />
+      </svg>
+      <svg
+        viewBox="0 0 1440 400"
+        preserveAspectRatio="none"
+        className="absolute bottom-0 h-48 w-full opacity-60"
+      >
+        <polygon
+          className="fill-mountain-600"
+          points="0,300 110,240 230,280 340,210 450,260 560,200 670,250 780,190 900,240 1010,210 1120,260 1230,220 1340,270 1440,230 1440,400 0,400"
+        />
+      </svg>
+      <svg viewBox="0 0 1440 400" preserveAspectRatio="none" className="absolute bottom-0 h-64 w-full">
+        <polygon
+          className="fill-navy-950"
+          points="0,340 100,260 200,310 320,230 440,290 560,220 680,280 800,210 920,270 1040,230 1160,290 1280,240 1360,300 1440,260 1440,400 0,400"
+        />
+      </svg>
+
+      <div className="relative z-10 flex min-h-screen flex-col items-center justify-center gap-6 px-4">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+          className="text-center"
+        >
+          <Mountain className="mx-auto h-9 w-9 text-mountain-400" />
+          <p className="mt-2 font-display text-xl font-semibold text-white">TRIPVISER</p>
+          <p className="text-sm text-slate-400">Himachal Expedition 2026</p>
+        </motion.div>
+
+        <motion.form
+          onSubmit={handleSubmit}
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.15 }}
+          className="w-full max-w-sm rounded-2xl bg-navy-800/90 p-5 shadow-card backdrop-blur-sm"
+        >
         <div className="mb-4 flex rounded-full bg-white/5 p-1 text-sm font-medium">
           <button
             type="button"
@@ -174,7 +246,8 @@ export default function LoginPage() {
             approval from the Admin dashboard before they can get in.
           </p>
         )}
-      </form>
+        </motion.form>
+      </div>
     </div>
   )
 }
