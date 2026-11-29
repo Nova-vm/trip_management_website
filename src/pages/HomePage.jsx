@@ -19,7 +19,12 @@ export default function HomePage() {
   const phase = getTripPhase(tripConfig)
   const activeDayNumber = getActiveDayNumber(itineraryDays)
   const activeDay = itineraryDays.find((day) => day.dayNumber === activeDayNumber)
-  const highlightedDay = activeDay ?? itineraryDays[0]
+  // Before the trip there's no activeDay yet, so preview Day 1. After the
+  // trip there's no activeDay either (today's date is past every itinerary
+  // day) — show the last day instead, so these cards don't keep pointing
+  // at Day 1 forever once the trip is actually over.
+  const highlightedDay =
+    activeDay ?? (phase === 'after' ? itineraryDays[itineraryDays.length - 1] : itineraryDays[0])
 
   const totalExpensesPaise = expenses.reduce((sum, expense) => sum + expense.amountInPaise, 0)
   const allMemberPayments = requests.flatMap((request) => request.memberPayments)
@@ -38,14 +43,14 @@ export default function HomePage() {
           index={0}
           to="/journey"
           icon={MapPin}
-          label={phase === 'before' ? 'Starting point' : 'Current destination'}
+          label={phase === 'before' ? 'Starting point' : phase === 'after' ? 'Trip ended at' : 'Current destination'}
           value={phase === 'before' ? highlightedDay.startLocation : highlightedDay.endLocation}
         />
         <DashboardCard
           index={1}
           to={`/itinerary#day-${highlightedDay.dayNumber}`}
           icon={CalendarCheck}
-          label={phase === 'before' ? 'Day 1 plan' : "Today's plan"}
+          label={phase === 'before' ? 'Day 1 plan' : phase === 'after' ? 'Trip completed' : "Today's plan"}
           value={`Day ${highlightedDay.dayNumber} · ${highlightedDay.title}`}
         />
         <DashboardCard

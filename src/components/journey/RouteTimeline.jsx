@@ -2,8 +2,11 @@ import { motion } from 'framer-motion'
 import { MapPin } from 'lucide-react'
 
 // currentIndex < 0 means the trip hasn't started — every stop shows as
-// upcoming. This reflects planned progress only; it becomes "actual"
-// progress once live GPS sharing exists (Phase 3).
+// upcoming. currentIndex >= destinations.length (passed in once the trip is
+// over) means every stop, including the last, shows as completed. See
+// JourneyPage.jsx for how currentIndex is derived day-by-day in between.
+// This reflects planned progress only; it becomes "actual" progress once
+// live GPS sharing exists (Phase 3).
 export default function RouteTimeline({ destinations, currentIndex }) {
   return (
     <div className="scrollbar-none overflow-x-auto">

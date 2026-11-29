@@ -1,6 +1,6 @@
 # TRIPVISER — Project Plan & Working Notes
 
-*Last updated: 2026-11-24 — Phase 2 step 1 (Login) and step 2 (Expenses) shipped; deploy prep done; Owner approval gate + remove-member control added; Owner switched to a fixed hardcoded email instead of "first signup"; fixed a real bug where /login never redirected away after a successful signup/login; added self-serve "Forgot password?", Owner-triggered member password reset, and Owner-only expense delete; added live location sharing on Journey (Phase 3 pulled forward) with an Owner-controlled visibility switch; added a per-member location override, moved Payments to real Firestore data with a dynamic even-split, and added real Announcements — Admin is now the one place the Owner manages the whole trip from.*
+*Last updated: 2026-11-30 — Phase 2 step 1 (Login) and step 2 (Expenses) shipped; deploy prep done; Owner approval gate + remove-member control added; Owner switched to a fixed hardcoded email instead of "first signup"; fixed a real bug where /login never redirected away after a successful signup/login; added self-serve "Forgot password?", Owner-triggered member password reset, and Owner-only expense delete; added live location sharing on Journey (Phase 3 pulled forward) with an Owner-controlled visibility switch; added a per-member location override, moved Payments to real Firestore data with a dynamic even-split, and added real Announcements; made trip name/dates/member count Firestore-backed instead of in-memory-only; redesigned the login page ("Snowfall Night Camp"); fixed Home/Journey's date-driven "today" logic so it degrades correctly once the trip is over instead of resetting to Day 1 — Admin is now the one place the Owner manages the whole trip from.*
 
 This is our shared working document — separate from the original spec, which stays
 untouched at `Read_Me/trip_management_website_MD.docx`. Here we track decisions,
@@ -919,3 +919,42 @@ project.
   percentage/viewport-based), matching how the previous version already behaved on phones —
   this is a mobile-first app, so nothing here uses a fixed desktop pixel layout that would
   break or overflow on a small screen.
+
+### 10.15 Verified (and fixed) the date-driven "today" logic ahead of the real trip dates — 2026-11-30
+
+The Owner asked for this to be checked now, since nobody will be re-testing it live once the
+real trip dates (12–18 Dec 2026) arrive. Checked by calling the actual `dateTime.js` functions
+with a simulated `now` for a date in each itinerary day (never by changing the system clock),
+comparing the result against what each page should show. Two real bugs found and fixed; one
+area checked and confirmed already correct:
+
+- **Itinerary page's "Today" ring/badge — confirmed correct, no changes needed.**
+  `ItineraryPage.jsx`'s `activeDayNumber` comes from `getActiveDayNumber()`, which matches
+  today's calendar date (in `Asia/Kolkata`, regardless of the visiting device's own timezone)
+  against each day's `date` field in `mockItinerary.js`. Those 7 dates (2026-12-12 through
+  2026-12-18) exactly match `mockTrip.js`'s `startDate`/`endDate`, so the sunrise-colored ring,
+  the gradient/vibe backdrop, and the "Today · {vibe}" badge on `DayCard.jsx` will correctly
+  land on the right day with no further changes.
+- **Bug fixed — Journey's route circles skipped same-day side trips.**
+  `JourneyPage.jsx`'s `destinationIndexForDay()` used to key off each day's *end* location
+  only. That's fine for travel days, but days with a there-and-back side trip (Day 3: Manali →
+  Solang Valley → Manali; Day 6: Jibhi → Jalori Pass → Serolsar Lake → Jibhi) end back where
+  they started, so Solang Valley and Jalori Pass/Serolsar Lake would never get their own
+  "current" (amber) circle — they'd silently jump straight from gray to green the next day.
+  Fixed by also checking every activity's `location` for that day and taking the furthest match
+  in the route, so each stop gets its own highlighted moment on the day it's actually visited.
+- **Bug fixed — Journey (and Home) looked like the trip had never started, once it was over.**
+  `getActiveDayNumber()` only matches a day while today's date falls inside the trip — once the
+  last day (2026-12-18) passes, it correctly returns nothing. But both `JourneyPage.jsx` and
+  `HomePage.jsx` treated "nothing" as "before the trip", not "after it" — so once everyone's
+  home, Journey would show every stop back to gray/upcoming (identical to the pre-trip view),
+  and Home's "Current destination" / "Today's plan" cards would revert to Day 1 / Manali
+  forever. Fixed by giving both pages a real third branch for `getTripPhase(...) === 'after'`:
+  Journey now passes `destinations.length` as `currentIndex` (every stop, including the last,
+  shows completed — see the updated comment in `RouteTimeline.jsx`), and Home falls back to the
+  *last* itinerary day instead of the first, with labels that say "Trip ended at" / "Trip
+  completed" instead of implying it's still in progress.
+- Verified with a throwaway Node script (`node` directly on `dateTime.js` +
+  `mockItinerary.js` + `mockTrip.js`, which have no React/Firebase imports) looping over one
+  sample timestamp per trip day plus the day before and several days after, printing the
+  resulting phase/day/route-circle state for each — not committed, deleted after use.
