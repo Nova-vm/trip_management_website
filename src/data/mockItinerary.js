@@ -9,6 +9,12 @@
 // Read_Me/PROJECT_PLAN.md. All statuses start "upcoming" until the trip
 // begins — nothing here is auto-marked "completed" by date alone.
 
+// IMG holds only GENERIC fallback photos (used for travel/logistics stops,
+// and for the handful of small local spots with no real photo findable
+// online — see PROJECT_PLAN.md's dated entry on the itinerary photo fix).
+// Every real, identifiable sightseeing spot below passes its own specific
+// `image:` URL inline instead of reusing one of these — don't point a named
+// landmark back at a generic IMG.* entry, that's the exact bug that was fixed.
 const IMG = {
   road: 'https://images.unsplash.com/photo-1483728642387-6c3bdd6c93e5?q=80&w=1200&auto=format&fit=crop',
   temple: 'https://images.unsplash.com/photo-1601050690597-df0568f70950?q=80&w=1200&auto=format&fit=crop',
@@ -69,10 +75,23 @@ export const itineraryDays = [
     hotel: 'Kullu Manali Inn',
     meals: 'Breakfast, Dinner',
     activities: [
-      activity('a2-1', 'Hadimba Devi Temple', { location: 'Manali', image: IMG.temple }),
-      activity('a2-2', 'Ghatotkacha Temple', { location: 'Manali', image: IMG.temple }),
-      activity('a2-3', 'Clubhouse', { location: 'Manali', image: IMG.valley }),
-      activity('a2-4', 'Vashisht Hot Springs', { location: 'Manali', image: IMG.river }),
+      activity('a2-1', 'Hadimba Devi Temple', {
+        location: 'Manali',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/b/bd/Famous_Devi_Hidimba_Temple.jpg',
+      }),
+      activity('a2-2', 'Ghatotkacha Temple', {
+        location: 'Manali',
+        image: IMG.temple,
+        notes: 'No specific photo of this small shrine could be verified online — showing a generic temple photo instead.',
+      }),
+      activity('a2-3', 'Clubhouse', {
+        location: 'Manali',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/a/a6/Club_House_Manali_%284%29_%2817179366639%29.jpg',
+      }),
+      activity('a2-4', 'Vashisht Hot Springs', {
+        location: 'Manali',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/4/40/Vashisht_Temple%2C_Himachal_Pradesh.jpg',
+      }),
     ],
   },
   {
@@ -87,10 +106,13 @@ export const itineraryDays = [
     hotel: 'Kullu Manali Inn',
     meals: 'Breakfast, Dinner',
     activities: [
-      activity('a3-1', 'Solang Valley', { location: 'Solang Valley', image: IMG.valley }),
+      activity('a3-1', 'Solang Valley', {
+        location: 'Solang Valley',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/f/f1/Solang_Valley_%2CManali%2C_Himachal_Pardes%2C_India.JPG',
+      }),
       activity('a3-2', 'Optional adventure activities', {
         location: 'Solang Valley',
-        image: IMG.pass,
+        image: 'https://upload.wikimedia.org/wikipedia/commons/d/d2/Paragliders_at_Solang_Valley%2C_Manali.jpg',
         optional: true,
         notes: 'Subject to weather and additional charges.',
       }),
@@ -108,15 +130,29 @@ export const itineraryDays = [
     hotel: 'River View Camps, Kasol',
     meals: 'Breakfast, Dinner',
     activities: [
-      activity('a4-1', 'Devlok Manali', { location: 'Manali', image: IMG.valley }),
-      activity('a4-2', 'Vaishno Devi Temple', { location: 'Kullu', image: IMG.temple }),
-      activity('a4-3', 'Pashmina showrooms', { location: 'Kullu', image: IMG.valley }),
+      activity('a4-1', 'Devlok Manali', {
+        location: 'Manali',
+        image: IMG.valley,
+        notes: 'No specific photo of this spot could be verified online — showing a generic valley photo instead.',
+      }),
+      activity('a4-2', 'Vaishno Devi Temple', {
+        location: 'Kullu',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/a/ad/Vaishno_Devi_Temple_-_Kullu_-_Himachal_Pradesh.jpg',
+      }),
+      activity('a4-3', 'Pashmina showrooms', {
+        location: 'Kullu',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/c/c5/Kullu_Bazaar_Market_in_Himachal_Pradesh%2C1.jpg',
+        notes: 'Shown with a real photo of the Kullu market area — no photo of a specific showroom could be verified online.',
+      }),
       activity('a4-4', 'Optional rafting & paragliding', {
         location: 'Kullu',
         image: IMG.river,
         optional: true,
       }),
-      activity('a4-5', 'Manikaran Gurudwara & Hot Springs', { location: 'Manikaran', image: IMG.temple }),
+      activity('a4-5', 'Manikaran Gurudwara & Hot Springs', {
+        location: 'Manikaran',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/1/14/Gurdwara_at_Manikarn.jpg',
+      }),
     ],
   },
   {
@@ -131,8 +167,14 @@ export const itineraryDays = [
     hotel: 'Lato The Hut / Chauhans Palace',
     meals: 'Breakfast, Dinner',
     activities: [
-      activity('a5-1', 'Aut Tunnel', { location: 'En route', image: IMG.road }),
-      activity('a5-2', 'Tirthan Valley', { location: 'Tirthan Valley', image: IMG.valley }),
+      activity('a5-1', 'Aut Tunnel', {
+        location: 'En route',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/b/b7/Inside_Aut_tunnel.jpg',
+      }),
+      activity('a5-2', 'Tirthan Valley', {
+        location: 'Tirthan Valley',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/b/b7/TirthanRiver.jpg',
+      }),
     ],
   },
   {
@@ -147,12 +189,22 @@ export const itineraryDays = [
     hotel: 'Lato The Hut / Chauhans Palace',
     meals: 'Breakfast, Dinner',
     activities: [
-      activity('a6-1', 'Jibhi Waterfall', { location: 'Jibhi', image: IMG.waterfall }),
-      activity('a6-2', 'Mini Thailand', { location: 'Jibhi', image: IMG.valley }),
-      activity('a6-3', 'Jalori Pass', { location: 'Jalori Pass', image: IMG.pass }),
+      activity('a6-1', 'Jibhi Waterfall', {
+        location: 'Jibhi',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/2/25/Jibhi_Waterfall%2C_Jibhi%2C_Himachal_Pradesh.jpg',
+      }),
+      activity('a6-2', 'Mini Thailand', {
+        location: 'Jibhi',
+        image: IMG.valley,
+        notes: 'No specific photo of this spot could be verified online — showing a generic valley photo instead.',
+      }),
+      activity('a6-3', 'Jalori Pass', {
+        location: 'Jalori Pass',
+        image: 'https://upload.wikimedia.org/wikipedia/commons/f/ff/Jalori_Pass.jpg',
+      }),
       activity('a6-4', 'Optional Serolsar Lake trek', {
         location: 'Serolsar Lake',
-        image: IMG.pass,
+        image: 'https://upload.wikimedia.org/wikipedia/commons/f/fd/Serolsar_Lake%2C_Jalori_Pass.jpg',
         optional: true,
       }),
     ],

@@ -1,6 +1,6 @@
 # TRIPVISER — Project Plan & Working Notes
 
-*Last updated: 2026-11-30 — Phase 2 step 1 (Login) and step 2 (Expenses) shipped; deploy prep done; Owner approval gate + remove-member control added; Owner switched to a fixed hardcoded email instead of "first signup"; fixed a real bug where /login never redirected away after a successful signup/login; added self-serve "Forgot password?", Owner-triggered member password reset, and Owner-only expense delete; added live location sharing on Journey (Phase 3 pulled forward) with an Owner-controlled visibility switch; added a per-member location override, moved Payments to real Firestore data with a dynamic even-split, and added real Announcements; made trip name/dates/member count Firestore-backed instead of in-memory-only; redesigned the login page ("Snowfall Night Camp"); fixed Home/Journey's date-driven "today" logic so it degrades correctly once the trip is over instead of resetting to Day 1 — Admin is now the one place the Owner manages the whole trip from.*
+*Last updated: 2026-11-30 — Phase 2 step 1 (Login) and step 2 (Expenses) shipped; deploy prep done; Owner approval gate + remove-member control added; Owner switched to a fixed hardcoded email instead of "first signup"; fixed a real bug where /login never redirected away after a successful signup/login; added self-serve "Forgot password?", Owner-triggered member password reset, and Owner-only expense delete; added live location sharing on Journey (Phase 3 pulled forward) with an Owner-controlled visibility switch; added a per-member location override, moved Payments to real Firestore data with a dynamic even-split, and added real Announcements; made trip name/dates/member count Firestore-backed instead of in-memory-only; redesigned the login page ("Snowfall Night Camp"); fixed Home/Journey's date-driven "today" logic so it degrades correctly once the trip is over instead of resetting to Day 1; replaced Itinerary's generic, often-duplicated activity photos with real, specific photos of each actual place — Admin is now the one place the Owner manages the whole trip from.*
 
 This is our shared working document — separate from the original spec, which stays
 untouched at `Read_Me/trip_management_website_MD.docx`. Here we track decisions,
@@ -958,3 +958,31 @@ area checked and confirmed already correct:
   `mockItinerary.js` + `mockTrip.js`, which have no React/Firebase imports) looping over one
   sample timestamp per trip day plus the day before and several days after, printing the
   resulting phase/day/route-circle state for each — not committed, deleted after use.
+
+### 10.16 Itinerary activity photos now match the real place — 2026-11-30
+
+The Owner flagged that several Itinerary photos didn't match the activity's name. Root cause:
+`mockItinerary.js` only ever had 6 generic stock photos (`IMG.road/temple/valley/river/
+waterfall/pass`), reused across all ~24 activities — so different-named spots on the same day
+showed the literally identical picture (e.g. Day 2's Hadimba Devi Temple and Ghatotkacha Temple
+both showed the same generic temple stock photo; Day 6's Jalori Pass and the Serolsar Lake trek
+both showed the same generic pass photo).
+
+Fixed by sourcing a real, specific photo of the actual named place for every genuine
+sightseeing stop, mostly from Wikimedia Commons (reusable, openly-licensed, and the file
+names/captions themselves confirm what's depicted — the most reliable way to avoid picking
+another mismatched photo). Each now passes its own `image:` URL directly instead of pointing
+back at a shared `IMG.*` entry; see the note above the `IMG` object in `mockItinerary.js` for
+the convention going forward. Changed: Hadimba Devi Temple, Clubhouse (Manali), Vashisht Hot
+Springs, Solang Valley, Solang's optional adventure activities (now a paragliding photo),
+Vaishno Devi Temple (Kullu), Manikaran Gurudwara & Hot Springs, Aut Tunnel, Tirthan Valley,
+Jibhi Waterfall, Jalori Pass, and the Serolsar Lake trek.
+
+Four stops have no verifiable specific photo online (all genuinely tiny/hyper-local spots with
+no real web presence found after an actual search, not a shortcut) and still use a generic
+fallback — each flagged with its own `notes` field so this reads honestly in the app, not as a
+silent mismatch: **Ghatotkacha Temple** (generic temple photo), **Devlok Manali** and **Mini
+Thailand** (generic valley photo each), and **Pashmina showrooms** (a real photo of the Kullu
+bazaar/market area, since no photo of a specific showroom could be verified). Every fallback
+was checked to make sure it doesn't duplicate another *different*-named activity's photo on the
+same day.

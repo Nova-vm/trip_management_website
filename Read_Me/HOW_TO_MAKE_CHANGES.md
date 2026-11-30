@@ -111,6 +111,12 @@ not something to hand-edit (see "Logic files" below).
   `temple`, `snow`, `river`, `waterfall` (see `src/components/itinerary/dayVibes.js` for the
   full list and what each looks like).
 - Change how a day card looks → `src/components/itinerary/DayCard.jsx`.
+- **Activity photos (2026-11-30):** each activity's `image` in `mockItinerary.js` should be a
+  real, specific photo of that exact named place (Wikimedia Commons is the best source — its
+  filenames/captions confirm what's depicted) — not an arbitrary generic `IMG.*` stock category.
+  `IMG.*` is only for logistics stops (departures, check-outs) and the rare spot with no
+  verifiable photo online; if you do fall back to one of those, make sure no two *different*
+  activities on the *same day* end up sharing it. See PROJECT_PLAN.md §10.16.
 
 ## Journey
 
