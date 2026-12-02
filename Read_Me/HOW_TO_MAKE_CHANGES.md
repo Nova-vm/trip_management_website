@@ -385,7 +385,11 @@ and announcement composing.
   optional note + amount), each split evenly across however many active travellers exist right
   now. Previously there was only ever one package total for the whole trip (§10.9) — now you
   can post a second one later (e.g. "Bus fare" after "Hotel advance") without touching the
-  first. Each request listed below the form also has a trash icon to delete it entirely (added
+  first. Each request listed below the form shows its own total **and its own per-person share**
+  (e.g. "₹6,000 · ₹545.45 each") right on the row, so it's visibly standalone — added 2026-12-02
+  after the combined stat below it (previously labelled "Transport collection") was mistaken for
+  a single request's number changing when a second, unrelated request was posted; see
+  `PROJECT_PLAN.md` §10.17. Each request also has a trash icon to delete it entirely (added
   2026-11-29, see "Payments" above and `PROJECT_PLAN.md` §10.12) — confirms first, then removes
   the request and every member's submission on it, with nothing left to clean up by hand in the
   Firebase console.
@@ -395,11 +399,12 @@ and announcement composing.
   "I've paid" (sent from their Profile tab, one-time only — see "Payments" above); "Mark paid"
   lets you record an offline/cash payment directly with no self-report at all; "Reset" deletes
   a member's submission entirely (their proof included) so they can redo it, for when they got
-  something wrong the first time. This is what makes the "Needs review" and "Transport
-  collection" stats above it real numbers instead of mock placeholders. All three buttons
-  disable themselves and show a brief "…ing" label while saving (fixed 2026-11-29 — previously
-  they gave no feedback while the request was in flight, which could look like lag or a stuck
-  button on a slower connection).
+  something wrong the first time. This is what makes the "Needs review" and "All requests
+  combined" (renamed 2026-12-02, was "Transport collection") stats above it real numbers instead
+  of mock placeholders — that combined card is explicitly a grand total across every request,
+  never a single request's own number. All three buttons disable themselves and show a brief
+  "…ing" label while saving (fixed 2026-11-29 — previously they gave no feedback while the
+  request was in flight, which could look like lag or a stuck button on a slower connection).
 - **Announcements card (added 2026-11-24):** a real compose form (title + message + Post) and
   the real posted list, each with a delete icon. Shows up on Home for everyone the instant you
   post, same live-list pattern as Expenses.

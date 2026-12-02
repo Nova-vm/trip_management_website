@@ -986,3 +986,37 @@ Thailand** (generic valley photo each), and **Pashmina showrooms** (a real photo
 bazaar/market area, since no photo of a specific showroom could be verified). Every fallback
 was checked to make sure it doesn't duplicate another *different*-named activity's photo on the
 same day.
+
+### 10.17 Fixed: Admin's combined payment total looked like it was merging separate requests — 2026-12-02
+
+You reported that adding a second payment request (e.g. a "30% advance" request, then a
+different, unrelated amount afterwards) looked like it caused a "miscalculation" — as if the
+two requests weren't staying separate.
+
+**Root cause, confirmed before any code changed:** each payment request was always stored and
+split completely independently — `usePayments.js` computes `equalSplit()` fresh per request
+from only that request's own `amountPaise`, with no shared state a second request could leak
+into. The actual bug was a **display** issue: the card directly above the "Add payment request"
+form (titled "Transport collection", a leftover label from §10.9's single-package-total era,
+before multiple requests existed) silently **adds every request's amount together** into one
+running total. The moment a second, unrelated request was posted, that one number jumped to
+reflect both combined — reading exactly like the new entry had merged with the old one, even
+though neither request's own stored amount or per-person split ever changed. The equivalent
+card on the member-facing Payments page already avoided this confusion by clearly labelling
+itself "All requests combined" and only showing it when there's more than one request — Admin's
+version never got the same treatment when §10.11 introduced multiple requests.
+
+**Fix:** each request row in Admin's "Add payment request" card now shows its own total *and*
+its own per-person share directly (e.g. "₹6,000 · ₹545.45 each"), so every section is visibly
+standalone without needing to cross-reference anything else. The combined card above it is
+renamed to **"All requests combined"** with an explicit one-line explanation that it's a grand
+total, not a per-request figure — matching the wording already used on the Payments page. No
+data model or `firestore.rules` changes were needed; this was purely `src/pages/AdminPage.jsx`
+(`PaymentRequestRow` and the renamed card).
+
+**Standing requirement, recorded here so future payment/expense features don't regress this:**
+every "section" the Owner adds under this pattern — one title/note/amount entry, split equally
+across whoever's currently active — must stay fully standalone. Adding a new section must never
+change the displayed number of an existing one; any combined/aggregate figure shown alongside
+them must be explicitly labelled as a combined total, never presented as if it were one
+section's own number.

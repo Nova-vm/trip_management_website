@@ -164,7 +164,12 @@ export default function AdminPage() {
       </div>
 
       <Card className="p-4">
-        <p className="text-sm font-medium text-white">Transport collection</p>
+        <p className="text-sm font-medium text-white">All requests combined</p>
+        <p className="mt-0.5 text-[11px] text-slate-500">
+          Every payment request below, added together — each one is still tracked and split
+          completely on its own; this is only their grand total, not a number you can act on
+          per-request.
+        </p>
         <ProgressBar value={totalCollectedPaise} max={Math.max(totalExpectedPaise, 1)} className="mt-3" />
         <p className="mt-2 text-xs text-slate-500">
           {formatPaise(totalCollectedPaise)} of {formatPaise(totalExpectedPaise)} collected across{' '}
@@ -400,6 +405,14 @@ function AddPaymentRequestCard({ requests, onCreate, onDelete }) {
 function PaymentRequestRow({ request, onDelete }) {
   const [deleting, setDeleting] = useState(false)
 
+  // Each request's own per-person share, straight from its own stored
+  // amount — shown right here so it's obvious at a glance that this
+  // section is standalone and unaffected by any other request. (Uses the
+  // smallest share so a 1-paisa remainder never overstates what "each"
+  // person owes — see equalSplit() in splitwise.js.)
+  const shareValues = Object.values(request.sharesByUid ?? {})
+  const perPersonPaise = shareValues.length > 0 ? Math.min(...shareValues) : 0
+
   function handleDelete() {
     setDeleting(true)
     onDelete(request).finally(() => setDeleting(false))
@@ -409,7 +422,12 @@ function PaymentRequestRow({ request, onDelete }) {
     <div className="flex items-center justify-between gap-2 rounded-lg bg-white/5 p-2.5">
       <p className="truncate text-xs text-slate-300">{request.title}</p>
       <div className="flex shrink-0 items-center gap-2">
-        <p className="text-xs text-slate-500">{formatPaise(request.amountPaise)}</p>
+        <p className="text-xs text-slate-500">
+          {formatPaise(request.amountPaise)}
+          {shareValues.length > 0 && (
+            <span className="text-slate-600"> · {formatPaise(perPersonPaise)} each</span>
+          )}
+        </p>
         <button
           type="button"
           onClick={handleDelete}
