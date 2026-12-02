@@ -125,8 +125,9 @@ export default function AdminPage() {
       `Delete "${request.title}" (${formatPaise(request.amountPaise)})? This removes it for everyone, including any comments/photos already submitted for it — this can't be undone.`,
     )
     if (!ok) return Promise.resolve()
-    return deletePaymentRequest(request.requestId).catch(() => {
+    return deletePaymentRequest(request.requestId).catch((error) => {
       window.alert('Could not delete this — make sure the latest firestore.rules has been published in the Firebase console.')
+      throw error
     })
   }
 
@@ -415,7 +416,12 @@ function PaymentRequestRow({ request, onDelete }) {
 
   function handleDelete() {
     setDeleting(true)
-    onDelete(request).finally(() => setDeleting(false))
+    const result = onDelete(request)
+    if (result && typeof result.finally === 'function') {
+      result.finally(() => setDeleting(false))
+    } else {
+      setDeleting(false)
+    }
   }
 
   return (
