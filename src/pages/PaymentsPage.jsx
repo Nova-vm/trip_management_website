@@ -22,13 +22,6 @@ export default function PaymentsPage() {
           </Card>
         ) : (
           <div className="flex flex-col gap-5">
-            {requests.length > 1 && (
-              <PaymentSummaryCard
-                title="All requests combined"
-                totalExpectedPaise={totalExpectedPaise}
-                totalCollectedPaise={totalCollectedPaise}
-              />
-            )}
             {requests.map((request) => (
               <div key={request.requestId}>
                 <PaymentSummaryCard
