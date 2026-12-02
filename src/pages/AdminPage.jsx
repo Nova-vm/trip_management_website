@@ -164,21 +164,6 @@ export default function AdminPage() {
         <StatCard icon={ShieldAlert} label="Needs review" value={needsReview} />
       </div>
 
-      <Card className="p-4">
-        <p className="text-sm font-medium text-white">All requests combined</p>
-        <p className="mt-0.5 text-[11px] text-slate-500">
-          Every payment request below, added together — each one is still tracked and split
-          completely on its own; this is only their grand total, not a number you can act on
-          per-request.
-        </p>
-        <ProgressBar value={totalCollectedPaise} max={Math.max(totalExpectedPaise, 1)} className="mt-3" />
-        <p className="mt-2 text-xs text-slate-500">
-          {formatPaise(totalCollectedPaise)} of {formatPaise(totalExpectedPaise)} collected across{' '}
-          {requests.length} payment request{requests.length === 1 ? '' : 's'} — split evenly across{' '}
-          {activeMembers.length} active traveller{activeMembers.length === 1 ? '' : 's'} right now.
-        </p>
-      </Card>
-
       <PaymentReviewCard
         requests={requests}
         onApprove={handleApprovePayment}
