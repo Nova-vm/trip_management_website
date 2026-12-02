@@ -1020,3 +1020,50 @@ across whoever's currently active — must stay fully standalone. Adding a new s
 change the displayed number of an existing one; any combined/aggregate figure shown alongside
 them must be explicitly labelled as a combined total, never presented as if it were one
 section's own number.
+
+### 10.18 Delete-request button fixed; "all requests combined" removed everywhere — 2026-12-02
+
+Same session as §10.17, continued after you tested live. Two follow-ups:
+
+- **Delete button did nothing:** `handleDeletePaymentRequest`'s `.catch()` wasn't returning/
+  rethrowing, and `PaymentRequestRow`'s own `handleDelete` wasn't defensively checking it got a
+  real promise back before calling `.finally()` on it — between the two, a failed delete could
+  silently drop instead of surfacing the existing "could not delete" alert. Both tightened up.
+- **You said even a clearly-labelled combined total was confusing** — not just mislabelled, you
+  don't want one at all. Removed the "All requests combined" card from Admin entirely (the
+  §10.17 relabel), *and* removed the equivalent card from the member-facing Payments page
+  (`PaymentSummaryCard` with `title="All requests combined"`, previously shown there whenever
+  there were 2+ requests). **Net effect: no page in the app sums payment requests together
+  anymore** — every number shown anywhere is one request's own total or one request's own
+  per-person share, full stop. If a future request ever asks for an overall collection-progress
+  view again, that's a deliberate new ask, not a revert of this one.
+
+### 10.19 Photo proof made optional on payment submissions — 2026-12-03
+
+Marking "I've paid my share" (Profile) required both a comment **and** a photo/screenshot
+since §10.11. You asked for the photo to become optional — a comment alone should be enough to
+submit.
+
+**Changed in three places, all three needed or the old two layers below would still reject a
+comment-only submission:**
+- `src/pages/ProfilePage.jsx` (`MyPaymentRequestCard`): `handleSubmit` no longer requires
+  `photoDataUrl`, only `comment`; always sends `photoDataUrl: photoDataUrl ?? null` so the field
+  is explicitly `null` rather than ever `undefined` (Firestore's SDK rejects `undefined` field
+  values outright). File-input label now reads "optional".
+- **`firestore.rules`'s `proofs/{uid}` create rule** — this is the one that would have silently
+  blocked every comment-only submission even with the UI changed: it unconditionally ran
+  `request.resource.data.photoDataUrl.size() <= 700000`, and calling `.size()` on a `null` (or
+  absent) field errors out rules evaluation, which Firestore treats as a denied write. Now reads
+  `request.resource.data.get('photoDataUrl', null) == null || …size() <= 700000` — the `== null`
+  check comes first so it short-circuits before `.size()` ever runs on a null value (Firestore
+  rules do short-circuit `||`/`&&`, same precedent as the `.get(key, default)` pattern already
+  used elsewhere in this file for possibly-missing fields). **This rules change must be
+  re-published in the Firebase console before a photo-less submission will actually work live**
+  — same standing requirement as every other `firestore.rules` edit in this project.
+- Admin's "Payment review" expanded proof view (`PaymentReviewRow`) now shows "No photo attached
+  — comment only." instead of silently showing nothing, so the Owner doesn't mistake a
+  deliberately-skipped photo for a loading glitch.
+
+No change to the one-shot submission rule itself (still comment+optional-photo exactly once,
+Owner Reset is still the only way to redo one) and no change to `usePayments.js` — it already
+just forwarded whatever `photoDataUrl` it was given.

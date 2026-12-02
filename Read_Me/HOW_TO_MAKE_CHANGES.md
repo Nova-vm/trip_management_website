@@ -200,7 +200,8 @@ in §5 of `PROJECT_PLAN.md` — the exact number stopped mattering once the spli
 real, live roster instead of a number typed in once.
 
 **One-time submission, with proof (added 2026-11-29):** marking "I've paid my share" on a
-request (from **Profile**) also asks for a short comment and a photo/screenshot — but only
+request (from **Profile**) also asks for a short comment and, since 2026-12-03, an *optional*
+photo/screenshot — a comment alone is enough to submit, see `PROJECT_PLAN.md` §10.19 — but only
 the first time. Once submitted, there is no edit control shown, ever; `firestore.rules`
 backs this up server-side (a member can `create` their own response/proof docs but never
 `update` them), so it can't be bypassed from the browser console either. The only way to redo

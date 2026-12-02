@@ -145,8 +145,8 @@ function MyPaymentRequestCard({ request, myUid, onSubmit, getProof }) {
 
   function handleSubmit(event) {
     event.preventDefault()
-    if (!comment.trim() || !photoDataUrl) {
-      setError('A comment and a photo are both required.')
+    if (!comment.trim()) {
+      setError('A comment is required.')
       return
     }
     setError('')
@@ -154,7 +154,7 @@ function MyPaymentRequestCard({ request, myUid, onSubmit, getProof }) {
     onSubmit(request.requestId, {
       expectedAmountPaise: myPayment.expectedAmountPaise,
       comment: comment.trim(),
-      photoDataUrl,
+      photoDataUrl: photoDataUrl ?? null,
     })
       .catch(() => {
         window.alert(
@@ -189,7 +189,7 @@ function MyPaymentRequestCard({ request, myUid, onSubmit, getProof }) {
             />
           </label>
           <label className="flex flex-col gap-1 text-xs text-slate-400">
-            Screenshot / photo proof
+            Screenshot / photo proof (optional)
             <input type="file" accept="image/*" onChange={handlePhotoChange} className="text-xs text-slate-400" />
           </label>
           {photoDataUrl && (

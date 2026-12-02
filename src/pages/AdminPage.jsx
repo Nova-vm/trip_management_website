@@ -555,12 +555,14 @@ function PaymentReviewRow({ requestId, payment, onApprove, onMarkPaid, onReset, 
           {proof ? (
             <>
               <p className="rounded-lg bg-white/5 p-2.5 text-xs text-slate-300">{proof.comment}</p>
-              {proof.photoDataUrl && (
+              {proof.photoDataUrl ? (
                 <img
                   src={proof.photoDataUrl}
                   alt={`${payment.name}'s proof`}
                   className="h-32 w-full rounded-lg object-cover"
                 />
+              ) : (
+                <p className="text-xs italic text-slate-600">No photo attached — comment only.</p>
               )}
             </>
           ) : (
