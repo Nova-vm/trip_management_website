@@ -103,21 +103,20 @@ export default function AdminPage() {
     })
   }
 
+  // These two deliberately don't window.alert() on failure — a browser can
+  // silently suppress repeated alert() popups after several have already
+  // shown on the same page load (e.g. Chrome's own "prevent this page from
+  // creating additional dialogs" checkbox, easy to tap by accident on
+  // mobile), which is exactly what made a real permission-denied look like
+  // "nothing happens" during testing. PaymentReviewRow shows the error
+  // inline instead, so it can't be silently swallowed. See PROJECT_PLAN.md
+  // §10.22.
   function handleMarkPaidDirectly(requestId, payment) {
-    return markPaidDirectly(requestId, payment.uid, payment.expectedAmountPaise).catch(() => {
-      window.alert('Could not update this — make sure the latest firestore.rules has been published in the Firebase console.')
-    })
+    return markPaidDirectly(requestId, payment.uid, payment.expectedAmountPaise)
   }
 
   function handleSubmitOnBehalf(requestId, payment, { comment, photoDataUrl }) {
-    return submitPaymentOnBehalf(requestId, payment.uid, payment.expectedAmountPaise, { comment, photoDataUrl }).catch(
-      (error) => {
-        window.alert(
-          `Could not submit this (${error.code ?? error.message ?? 'unknown error'}) — make sure the latest firestore.rules has been published in the Firebase console.`,
-        )
-        throw error
-      },
-    )
+    return submitPaymentOnBehalf(requestId, payment.uid, payment.expectedAmountPaise, { comment, photoDataUrl })
   }
 
   function handleResetPayment(requestId, payment) {
@@ -495,6 +494,7 @@ function PaymentReviewRow({ requestId, payment, onApprove, onMarkPaid, onSubmitO
   const [expanded, setExpanded] = useState(false)
   const [proof, setProof] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [markPaidError, setMarkPaidError] = useState('')
 
   // Separate state for the "enter on their behalf" inline form below — the
   // Owner typing in a comment/photo the member sent some other way (e.g.
@@ -520,6 +520,19 @@ function PaymentReviewRow({ requestId, payment, onApprove, onMarkPaid, onSubmitO
   function runAction(promise) {
     setBusy(true)
     promise.finally(() => setBusy(false))
+  }
+
+  // Mark paid doesn't go through runAction above — unlike Approve/Reset, a
+  // failure here needs to show inline (see handleMarkPaidDirectly in the
+  // parent for why), not just be swallowed.
+  function handleMarkPaid() {
+    setMarkPaidError('')
+    setBusy(true)
+    onMarkPaid(requestId, payment)
+      .catch((error) => {
+        setMarkPaidError(`Could not mark this paid (${error.code ?? error.message ?? 'unknown error'}).`)
+      })
+      .finally(() => setBusy(false))
   }
 
   async function handleOnBehalfPhotoChange(event) {
@@ -550,8 +563,8 @@ function PaymentReviewRow({ requestId, payment, onApprove, onMarkPaid, onSubmitO
         setOnBehalfComment('')
         setOnBehalfPhoto(null)
       })
-      .catch(() => {
-        // Already alerted inside handleSubmitOnBehalf — nothing more to do.
+      .catch((error) => {
+        setOnBehalfError(`Could not submit this (${error.code ?? error.message ?? 'unknown error'}).`)
       })
       .finally(() => setOnBehalfBusy(false))
   }
@@ -591,7 +604,7 @@ function PaymentReviewRow({ requestId, payment, onApprove, onMarkPaid, onSubmitO
         {payment.status === 'pending' && (
           <button
             type="button"
-            onClick={() => runAction(onMarkPaid(requestId, payment))}
+            onClick={handleMarkPaid}
             disabled={busy}
             className="rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-white/20 disabled:opacity-50"
           >
@@ -618,6 +631,7 @@ function PaymentReviewRow({ requestId, payment, onApprove, onMarkPaid, onSubmitO
           </button>
         )}
       </div>
+      {markPaidError && <p className="mt-1.5 text-xs text-status-disputed">{markPaidError}</p>}
       {onBehalfOpen && (
         <div className="mt-2 flex flex-col gap-2 rounded-lg bg-white/5 p-2.5">
           <textarea

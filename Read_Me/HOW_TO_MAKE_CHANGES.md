@@ -407,7 +407,10 @@ and announcement composing.
   every figure shown is one request's own total or one request's own per-person share. All
   three buttons disable themselves and show a brief "…ing" label while saving (fixed 2026-11-29
   — previously they gave no feedback while the request was in flight, which could look like lag
-  or a stuck button on a slower connection).
+  or a stuck button on a slower connection). "Mark paid" shows a failure as text right under the
+  buttons rather than a popup (changed 2026-12-03, see `PROJECT_PLAN.md` §10.22) — a browser can
+  silently block repeated popups after several have already shown on the same page, which once
+  made a real error look exactly like the button did nothing at all.
 - **Enter for them (added 2026-12-03):** next to "Mark paid" on a still-pending row — lets you
   type in a member's comment/photo yourself, for when they sent you proof some other way
   (WhatsApp, in person) instead of using the app. Same optional-photo shape as a member's own
@@ -416,7 +419,8 @@ and announcement composing.
   standing requirement as any other rules edit. If this ever comes back `permission-denied` on
   a member you'd tested with before this feature existed, see `PROJECT_PLAN.md` §10.21 — it's a
   leftover proof document from old testing, fixed by letting the Owner overwrite (not just
-  create) a proof doc, published in the same rules update.
+  create) a proof doc, published in the same rules update. A failed submit shows inline, under
+  the comment box, same reasoning and same date as "Mark paid" just above — see §10.22.
 - **Announcements card (added 2026-11-24):** a real compose form (title + message + Post) and
   the real posted list, each with a delete icon. Shows up on Home for everyone the instant you
   post, same live-list pattern as Expenses.

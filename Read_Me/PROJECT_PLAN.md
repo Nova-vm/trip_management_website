@@ -1124,3 +1124,33 @@ corner is deleting the stray `proofs/{uid}` document by hand in the Firebase con
 Database → Data tab → `paymentRequests/{requestId}/proofs/{uid}` → delete). No member has actually
 hit this yet; if one does, it's worth adding a real fix (e.g. a "Reset" that keys off whether a
 proof/response document exists at all, not just off `status`) rather than another manual cleanup.
+
+### 10.22 Fixed: "Mark paid" and "Enter for them" looked like they did nothing — 2026-12-03
+
+Right after §10.21's fix, the Owner's own profile submission worked — but "Mark paid" and
+"Enter for them" both appeared to do nothing when used on a different member: no status change,
+and critically, no error popup either, unlike every other failure so far this session.
+
+**Root cause:** both of these reported failures the same way everything else does — a
+`window.alert(...)` with the error detail. But by this point in testing, several other alerts had
+already popped up earlier in the same page load (§10.20/§10.21's permission-denied messages).
+Chrome (and other browsers) silently suppress *every further* `alert()`/`confirm()` on a page once
+a few have shown back-to-back in one load — there's a real checkbox for this ("Prevent this page
+from creating additional dialogs") that's easy to tap by accident on a phone. Once that's tripped,
+nothing short of reloading the page brings alerts back — so a genuine `permission-denied` (or any
+other error) was very likely still happening underneath, just invisibly.
+
+**Fix:** "Mark paid" and "Enter for them" no longer use `window.alert()` at all. Both now show
+their error as plain text right under the button in Admin's Payment review row — same inline-text
+pattern already used for "A comment is required" on the on-behalf form. Text on the page can't be
+silently suppressed by the browser the way a popup dialog can, so this is more reliable than just
+adding the error code to one more alert. Approve/Reset/the other Admin actions still use
+`window.alert()` and weren't touched — they weren't reported broken, and spreading this change to
+every button in the file wasn't needed for this fix.
+
+No firestore.rules change this time — purely a frontend fix in `src/pages/AdminPage.jsx`
+(`handleMarkPaidDirectly`/`handleSubmitOnBehalf` no longer catch-and-alert; `PaymentReviewRow` gained
+its own `handleMarkPaid` and a `markPaidError`/`onBehalfError` inline message instead). If an error
+ever shows up inline now, the `(permission-denied)`-style code in parentheses is the same signal
+§10.20 added — it almost always means firestore.rules needs republishing in the Firebase console,
+or (per §10.21) a stray leftover proof/response document for that specific member.
