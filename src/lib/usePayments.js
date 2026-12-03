@@ -133,6 +133,28 @@ export function usePayments() {
     return batch.commit()
   }
 
+  // Owner-only — same one-shot response+proof pair as submitPaymentResponse
+  // above, just typed in by the Owner instead of the member themselves
+  // (e.g. the member sent a screenshot over WhatsApp instead of using the
+  // app). Goes straight to 'paid' rather than 'under_verification' — the
+  // Owner is the one entering it, so there's no one left to review it
+  // against. Still saves the comment/photo as the proof record either way,
+  // so there's a paper trail of what was entered and for whom.
+  function submitPaymentOnBehalf(requestId, uid, amountPaidPaise, { comment, photoDataUrl }) {
+    const batch = writeBatch(db)
+    batch.set(doc(db, 'paymentRequests', requestId, 'responses', uid), {
+      amountPaidPaise,
+      status: 'paid',
+      updatedAt: serverTimestamp(),
+    })
+    batch.set(doc(db, 'paymentRequests', requestId, 'proofs', uid), {
+      comment,
+      photoDataUrl: photoDataUrl ?? null,
+      createdAt: serverTimestamp(),
+    })
+    return batch.commit()
+  }
+
   // Owner-only — confirms a self-reported payment as genuinely received.
   // The status becomes publicly visible as 'paid' on Payments/Home; the
   // comment+photo this was approved from stays visible only to the Owner
@@ -202,6 +224,7 @@ export function usePayments() {
     createPaymentRequest,
     deletePaymentRequest,
     submitPaymentResponse,
+    submitPaymentOnBehalf,
     approvePayment,
     markPaidDirectly,
     resetMemberPayment,

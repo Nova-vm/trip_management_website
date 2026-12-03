@@ -400,12 +400,20 @@ and announcement composing.
   "I've paid" (sent from their Profile tab, one-time only — see "Payments" above); "Mark paid"
   lets you record an offline/cash payment directly with no self-report at all; "Reset" deletes
   a member's submission entirely (their proof included) so they can redo it, for when they got
-  something wrong the first time. This is what makes the "Needs review" and "All requests
-  combined" (renamed 2026-12-02, was "Transport collection") stats above it real numbers instead
-  of mock placeholders — that combined card is explicitly a grand total across every request,
-  never a single request's own number. All three buttons disable themselves and show a brief
-  "…ing" label while saving (fixed 2026-11-29 — previously they gave no feedback while the
-  request was in flight, which could look like lag or a stuck button on a slower connection).
+  something wrong the first time. This is what makes the "Needs review" stat card above it a
+  real number instead of a mock placeholder. There used to be an "All requests combined" card
+  here too (renamed 2026-12-02 from "Transport collection") — removed entirely 2026-12-02, see
+  `PROJECT_PLAN.md` §10.18: no page anywhere in the app sums payment requests together now,
+  every figure shown is one request's own total or one request's own per-person share. All
+  three buttons disable themselves and show a brief "…ing" label while saving (fixed 2026-11-29
+  — previously they gave no feedback while the request was in flight, which could look like lag
+  or a stuck button on a slower connection).
+- **Enter for them (added 2026-12-03):** next to "Mark paid" on a still-pending row — lets you
+  type in a member's comment/photo yourself, for when they sent you proof some other way
+  (WhatsApp, in person) instead of using the app. Same optional-photo shape as a member's own
+  submission; goes straight to "paid" since you're the one entering it. See `PROJECT_PLAN.md`
+  §10.20. Needs `submitPaymentOnBehalf()`'s matching `firestore.rules` change published, same
+  standing requirement as any other rules edit.
 - **Announcements card (added 2026-11-24):** a real compose form (title + message + Post) and
   the real posted list, each with a delete icon. Shows up on Home for everyone the instant you
   post, same live-list pattern as Expenses.

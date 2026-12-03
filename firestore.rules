@@ -167,8 +167,11 @@ service cloud.firestore {
         // because the field may be entirely absent, not just null, and
         // the `== null ||` must come first so `.size()` short-circuits
         // away instead of erroring on a null/missing value.
+        // The Owner can also create a proof directly on a member's behalf
+        // (e.g. the member sent proof over WhatsApp instead of using the
+        // app) — see submitPaymentOnBehalf() in usePayments.js, PROJECT_PLAN.md §10.20.
         allow read: if request.auth != null && (isOwner() || request.auth.uid == uid);
-        allow create: if request.auth != null && request.auth.uid == uid &&
+        allow create: if request.auth != null && (request.auth.uid == uid || isOwner()) &&
           request.resource.data.comment.size() <= 200 &&
           (request.resource.data.get('photoDataUrl', null) == null ||
             request.resource.data.get('photoDataUrl', null).size() <= 700000);

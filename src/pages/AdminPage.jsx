@@ -20,6 +20,7 @@ import { useLocationSharing } from '../lib/useLocationSharing'
 import { useExpenses } from '../lib/useExpenses'
 import { usePayments } from '../lib/usePayments'
 import { useAnnouncements } from '../lib/useAnnouncements'
+import { compressImageToDataUrl } from '../lib/compressImage'
 import { formatPaise } from '../lib/splitwise'
 import Card from '../components/ui/Card'
 import SectionHeading from '../components/ui/SectionHeading'
@@ -42,6 +43,7 @@ export default function AdminPage() {
     deletePaymentRequest,
     approvePayment,
     markPaidDirectly,
+    submitPaymentOnBehalf,
     resetMemberPayment,
     getProof,
   } = usePayments()
@@ -107,6 +109,17 @@ export default function AdminPage() {
     })
   }
 
+  function handleSubmitOnBehalf(requestId, payment, { comment, photoDataUrl }) {
+    return submitPaymentOnBehalf(requestId, payment.uid, payment.expectedAmountPaise, { comment, photoDataUrl }).catch(
+      (error) => {
+        window.alert(
+          `Could not submit this (${error.code ?? error.message ?? 'unknown error'}) — make sure the latest firestore.rules has been published in the Firebase console.`,
+        )
+        throw error
+      },
+    )
+  }
+
   function handleResetPayment(requestId, payment) {
     const ok = window.confirm(
       `Reset ${payment.name}'s submission for this request?\n\nThis deletes their comment and photo — they'll need to redo it from scratch.`,
@@ -168,6 +181,7 @@ export default function AdminPage() {
         requests={requests}
         onApprove={handleApprovePayment}
         onMarkPaid={handleMarkPaidDirectly}
+        onSubmitOnBehalf={handleSubmitOnBehalf}
         onReset={handleResetPayment}
         getProof={getProof}
       />
@@ -433,15 +447,16 @@ function PaymentRequestRow({ request, onDelete }) {
   )
 }
 
-function PaymentReviewCard({ requests, onApprove, onMarkPaid, onReset, getProof }) {
+function PaymentReviewCard({ requests, onApprove, onMarkPaid, onSubmitOnBehalf, onReset, getProof }) {
   return (
     <Card className="p-4">
       <p className="flex items-center gap-2 text-sm font-medium text-white">
         <Wallet className="h-4 w-4 text-mountain-400" /> Payment review
       </p>
       <p className="mt-1 text-xs text-slate-500">
-        Check a member's comment + photo before approving, or mark someone paid directly if they
-        paid you outside the app. Resetting deletes their submission so they can redo it.
+        Check a member's comment + photo before approving, mark someone paid directly if they
+        paid you outside the app, or enter their comment/photo for them if they sent it to you
+        another way. Resetting deletes their submission so they can redo it.
       </p>
       {requests.length === 0 ? (
         <p className="mt-3 text-xs text-slate-500">No payment requests yet — add one above.</p>
@@ -461,6 +476,7 @@ function PaymentReviewCard({ requests, onApprove, onMarkPaid, onReset, getProof 
                       payment={payment}
                       onApprove={onApprove}
                       onMarkPaid={onMarkPaid}
+                      onSubmitOnBehalf={onSubmitOnBehalf}
                       onReset={onReset}
                       getProof={getProof}
                     />
@@ -475,10 +491,19 @@ function PaymentReviewCard({ requests, onApprove, onMarkPaid, onReset, getProof 
   )
 }
 
-function PaymentReviewRow({ requestId, payment, onApprove, onMarkPaid, onReset, getProof }) {
+function PaymentReviewRow({ requestId, payment, onApprove, onMarkPaid, onSubmitOnBehalf, onReset, getProof }) {
   const [expanded, setExpanded] = useState(false)
   const [proof, setProof] = useState(null)
   const [busy, setBusy] = useState(false)
+
+  // Separate state for the "enter on their behalf" inline form below — the
+  // Owner typing in a comment/photo the member sent some other way (e.g.
+  // WhatsApp), instead of the member using the app themselves.
+  const [onBehalfOpen, setOnBehalfOpen] = useState(false)
+  const [onBehalfComment, setOnBehalfComment] = useState('')
+  const [onBehalfPhoto, setOnBehalfPhoto] = useState(null)
+  const [onBehalfBusy, setOnBehalfBusy] = useState(false)
+  const [onBehalfError, setOnBehalfError] = useState('')
 
   function handleToggleProof() {
     if (!expanded && !proof) {
@@ -495,6 +520,40 @@ function PaymentReviewRow({ requestId, payment, onApprove, onMarkPaid, onReset, 
   function runAction(promise) {
     setBusy(true)
     promise.finally(() => setBusy(false))
+  }
+
+  async function handleOnBehalfPhotoChange(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    setOnBehalfError('')
+    try {
+      setOnBehalfPhoto(await compressImageToDataUrl(file))
+    } catch (err) {
+      setOnBehalfError(err.message)
+      setOnBehalfPhoto(null)
+    }
+  }
+
+  function handleSubmitOnBehalf() {
+    if (!onBehalfComment.trim()) {
+      setOnBehalfError('A comment is required.')
+      return
+    }
+    setOnBehalfError('')
+    setOnBehalfBusy(true)
+    onSubmitOnBehalf(requestId, payment, {
+      comment: onBehalfComment.trim(),
+      photoDataUrl: onBehalfPhoto,
+    })
+      .then(() => {
+        setOnBehalfOpen(false)
+        setOnBehalfComment('')
+        setOnBehalfPhoto(null)
+      })
+      .catch(() => {
+        // Already alerted inside handleSubmitOnBehalf — nothing more to do.
+      })
+      .finally(() => setOnBehalfBusy(false))
   }
 
   return (
@@ -539,6 +598,15 @@ function PaymentReviewRow({ requestId, payment, onApprove, onMarkPaid, onReset, 
             {busy ? 'Marking…' : 'Mark paid'}
           </button>
         )}
+        {payment.status === 'pending' && (
+          <button
+            type="button"
+            onClick={() => setOnBehalfOpen((value) => !value)}
+            className="rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-white/20"
+          >
+            {onBehalfOpen ? 'Cancel' : 'Enter for them'}
+          </button>
+        )}
         {payment.status !== 'pending' && (
           <button
             type="button"
@@ -550,6 +618,43 @@ function PaymentReviewRow({ requestId, payment, onApprove, onMarkPaid, onReset, 
           </button>
         )}
       </div>
+      {onBehalfOpen && (
+        <div className="mt-2 flex flex-col gap-2 rounded-lg bg-white/5 p-2.5">
+          <textarea
+            value={onBehalfComment}
+            onChange={(event) => setOnBehalfComment(event.target.value.slice(0, 200))}
+            maxLength={200}
+            rows={2}
+            placeholder={`e.g. ${payment.name} paid via UPI, sent screenshot over WhatsApp`}
+            className="rounded-lg border border-white/10 bg-navy-900 px-3 py-2 text-xs text-white outline-none focus:border-mountain-400"
+          />
+          <label className="flex flex-col gap-1 text-xs text-slate-400">
+            Screenshot / photo proof (optional)
+            <input
+              type="file"
+              accept="image/*"
+              onChange={handleOnBehalfPhotoChange}
+              className="text-xs text-slate-400"
+            />
+          </label>
+          {onBehalfPhoto && (
+            <img src={onBehalfPhoto} alt="Proof preview" className="h-28 w-full rounded-lg object-cover" />
+          )}
+          {onBehalfError && <p className="text-xs text-status-disputed">{onBehalfError}</p>}
+          <p className="text-[11px] text-slate-500">
+            This marks {payment.name} as paid right away — their status won't go through
+            "under verification" first, since you're the one entering it.
+          </p>
+          <button
+            type="button"
+            onClick={handleSubmitOnBehalf}
+            disabled={onBehalfBusy}
+            className="flex items-center justify-center gap-2 rounded-lg bg-mountain-500 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-mountain-400 disabled:opacity-60"
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" /> {onBehalfBusy ? 'Submitting…' : 'Submit on their behalf'}
+          </button>
+        </div>
+      )}
       {expanded && (
         <div className="mt-2 flex flex-col gap-2">
           {proof ? (

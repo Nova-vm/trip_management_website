@@ -1067,3 +1067,28 @@ comment-only submission:**
 No change to the one-shot submission rule itself (still comment+optional-photo exactly once,
 Owner Reset is still the only way to redo one) and no change to `usePayments.js` — it already
 just forwarded whatever `photoDataUrl` it was given.
+
+### 10.20 Owner can enter a comment/photo on a member's behalf; submit errors now show the real reason — 2026-12-03
+
+Two follow-ups from testing §10.19 live:
+
+- **Diagnosing a failed submission required the browser's dev console, which isn't available on
+  a phone.** Every "could not do X" alert across Admin/Profile has always swallowed the actual
+  Firebase error and shown a generic "make sure firestore.rules has been published" message.
+  That's fine for the common case, but when it's something else, there was no way to tell what
+  from a phone. Fixed just for the member's own proof submission (`ProfilePage.jsx`) and the new
+  on-behalf one below, since those are the two currently in play — the alert now includes
+  `error.code`/`error.message` in parentheses, same precedent `ChangePasswordCard` already set
+  in this same file. The other alerts across the app are unchanged; revisit the same way if one
+  of them ever needs diagnosing from a phone too.
+- **New: the Owner can type in a member's comment/photo for them**, for when a member sent proof
+  some other way (WhatsApp, in person) instead of using the app. Admin → "Payment review" → a
+  still-`pending` row → **Enter for them**, right next to **Mark paid**. Same comment+optional-
+  photo shape as a member's own submission, written by `submitPaymentOnBehalf()` in
+  `usePayments.js` — one atomic batch, same as `submitPaymentResponse`. Goes straight to `'paid'`
+  (skips `'under_verification'`) since the Owner is the one entering it — there's no one left to
+  review it against. This needed a `firestore.rules` change too: the `proofs/{uid}` `create` rule
+  only allowed `request.auth.uid == uid` (the member themselves); now reads
+  `(request.auth.uid == uid || isOwner())` so the Owner can write a proof doc for any member,
+  same precedent the `responses/{uid}` create rule already used. **This rules change also needs
+  publishing in the Firebase console** before "Enter for them" will work live.

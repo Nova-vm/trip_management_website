@@ -156,9 +156,9 @@ function MyPaymentRequestCard({ request, myUid, onSubmit, getProof }) {
       comment: comment.trim(),
       photoDataUrl: photoDataUrl ?? null,
     })
-      .catch(() => {
+      .catch((err) => {
         window.alert(
-          'Could not submit this — make sure the latest firestore.rules has been published in the Firebase console.',
+          `Could not submit this (${err.code ?? err.message ?? 'unknown error'}) — make sure the latest firestore.rules has been published in the Firebase console.`,
         )
       })
       .finally(() => setBusy(false))
