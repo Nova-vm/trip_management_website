@@ -413,7 +413,10 @@ and announcement composing.
   (WhatsApp, in person) instead of using the app. Same optional-photo shape as a member's own
   submission; goes straight to "paid" since you're the one entering it. See `PROJECT_PLAN.md`
   §10.20. Needs `submitPaymentOnBehalf()`'s matching `firestore.rules` change published, same
-  standing requirement as any other rules edit.
+  standing requirement as any other rules edit. If this ever comes back `permission-denied` on
+  a member you'd tested with before this feature existed, see `PROJECT_PLAN.md` §10.21 — it's a
+  leftover proof document from old testing, fixed by letting the Owner overwrite (not just
+  create) a proof doc, published in the same rules update.
 - **Announcements card (added 2026-11-24):** a real compose form (title + message + Post) and
   the real posted list, each with a delete icon. Shows up on Home for everyone the instant you
   post, same live-list pattern as Expenses.

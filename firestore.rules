@@ -161,21 +161,29 @@ service cloud.firestore {
         // one else in the group sees another member's comment/screenshot.
         // Same one-shot pattern as responses/{uid}: a member can create
         // their own proof once, never update it; only the Owner can delete
-        // it (paired with deleting the matching response, to reset them).
+        // it (paired with deleting the matching response, to reset them),
+        // or overwrite it outright (update, below) — a member still has no
+        // update path of their own, so this doesn't weaken their one-shot
+        // guarantee, it just gives the Owner a way to overwrite a stray/
+        // already-existing doc instead of being stuck behind it.
         // Photo is optional (2026-12-03) — a comment alone is enough to
         // submit. `.get('photoDataUrl', null)` (not plain dot-access)
         // because the field may be entirely absent, not just null, and
         // the `== null ||` must come first so `.size()` short-circuits
         // away instead of erroring on a null/missing value.
-        // The Owner can also create a proof directly on a member's behalf
-        // (e.g. the member sent proof over WhatsApp instead of using the
-        // app) — see submitPaymentOnBehalf() in usePayments.js, PROJECT_PLAN.md §10.20.
+        // The Owner can also create/overwrite a proof directly on a
+        // member's behalf (e.g. the member sent proof over WhatsApp
+        // instead of using the app) — see submitPaymentOnBehalf() in
+        // usePayments.js, PROJECT_PLAN.md §10.20/§10.21.
         allow read: if request.auth != null && (isOwner() || request.auth.uid == uid);
         allow create: if request.auth != null && (request.auth.uid == uid || isOwner()) &&
           request.resource.data.comment.size() <= 200 &&
           (request.resource.data.get('photoDataUrl', null) == null ||
             request.resource.data.get('photoDataUrl', null).size() <= 700000);
-        allow update: if false;
+        allow update: if isOwner() &&
+          request.resource.data.comment.size() <= 200 &&
+          (request.resource.data.get('photoDataUrl', null) == null ||
+            request.resource.data.get('photoDataUrl', null).size() <= 700000);
         allow delete: if isOwner();
       }
     }

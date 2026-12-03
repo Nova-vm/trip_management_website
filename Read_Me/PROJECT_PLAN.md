@@ -1092,3 +1092,35 @@ Two follow-ups from testing §10.19 live:
   `(request.auth.uid == uid || isOwner())` so the Owner can write a proof doc for any member,
   same precedent the `responses/{uid}` create rule already used. **This rules change also needs
   publishing in the Firebase console** before "Enter for them" will work live.
+
+### 10.21 Fixed: "Enter for them" failed with permission-denied on a member who'd been tested with before — 2026-12-03
+
+The error-detail fix in §10.20 immediately paid off: trying "Enter for them" on a member who'd
+already been used for earlier testing (in this project's many rounds of trying the payment
+flow) came back `permission-denied` instead of succeeding.
+
+**Root cause:** that member already had a leftover `proofs/{uid}` document sitting in
+Firestore from earlier testing, even though their `responses/{uid}` doc was gone (e.g. from an
+older code path, or a manual cleanup, before everything moved to the current atomic-batch
+writes). Their status read as "pending" (computed from the missing `responses` doc), so
+"Enter for them" showed up like normal — but writing the proof was actually an **update** on
+that pre-existing document, not a create, and `proofs/{uid}` denied every update unconditionally,
+with no exception for the Owner. The batch is atomic, so the whole submission failed.
+
+**Fix:** `proofs/{uid}`'s `allow update` is now `if isOwner()` (was `if false`), with the same
+comment-length/photo-size checks as `create`. A member still has no update path of their own —
+only `create` — so this doesn't weaken anyone's one-shot submission guarantee; it just lets the
+Owner overwrite a stray/already-existing proof instead of being permanently blocked by one.
+**This rules change needs publishing in the Firebase console too** — same file as §10.20, so
+one republish covers both.
+
+If a plain member's own "I've paid my share" submission (not "Enter for them") ever hits this
+same `permission-denied` after republishing, it means that member has the same kind of leftover
+proof doc blocking their own `create` — and `create` has no Owner-only fallback the way `update`
+now does, by design (a member must never be able to just overwrite their own old proof). The fix
+there is Reset-then-resubmit, except Reset itself is driven by `status`, which reads "pending" in
+exactly this broken state — so Reset won't show either. For now the only way out of that specific
+corner is deleting the stray `proofs/{uid}` document by hand in the Firebase console (Firestore
+Database → Data tab → `paymentRequests/{requestId}/proofs/{uid}` → delete). No member has actually
+hit this yet; if one does, it's worth adding a real fix (e.g. a "Reset" that keys off whether a
+proof/response document exists at all, not just off `status`) rather than another manual cleanup.
