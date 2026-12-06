@@ -130,13 +130,18 @@ along it, based on today's date.
   `endLocation` in `src/data/mockItinerary.js` — keep those spelled exactly the same as the
   matching entries in `destinations`.
 - **Live locations (added 2026-11-24):** every logged-in member's device quietly captures a
-  one-time "where am I right now" snapshot (not continuous tracking) — at login, and again
-  whenever Journey is opened — and writes it to a `locations` Firestore collection. There's no
-  "share my location?" switch shown to a member; this part was a deliberate, already-made
-  decision (see `tripverse-super-admin-decisions` memory). What's new is *who can see it*:
+  "where am I right now" snapshot — at login, every 3 minutes in the background while the app
+  stays open, whenever the tab/app comes back to the foreground, and again whenever Journey is
+  opened — and writes it to a `locations` Firestore collection. Still not continuous GPS tracking
+  (timed polling via `getCurrentPosition`, never `watchPosition`), just frequent enough that a pin
+  is never far behind reality (§10.23 in PROJECT_PLAN.md). There's no "share my location?" switch
+  shown to a member; this part was a deliberate, already-made decision (see
+  `tripverse-super-admin-decisions` memory). What's new is *who can see it*:
   - The Owner can **always** see everyone's last known location, as a real map with a pin per
     member (`src/components/journey/LiveLocationMap.jsx`, free OpenStreetMap tiles — no API
-    key, no billing).
+    key, no billing). Each pin's popup also shows its GPS accuracy radius ("accurate to within
+    N m"), and a pin older than 15 minutes shows visibly greyed out on the map itself, not just
+    in its popup text — both added in §10.23.
   - A regular member sees the same map once **either** the Owner turns on the **Admin** tab's
     global "Live location sharing" switch, **or** the Owner has force-switched that specific
     member on individually (see the next bullet). Until then, they see a short placeholder
@@ -149,6 +154,10 @@ along it, based on today's date.
     `members/{uid}` document — not a new collection — and only the Owner can change it.
   - The Owner can flip the global switch (or any override) at any time — changes apply
     immediately (their location capture itself never stops either way).
+  - If a device's own capture attempt fails (location permission denied, timed out, no signal),
+    that's no longer silently swallowed — it's logged to the console either way, and Journey
+    itself shows a plain-text reason ("location permission is denied for this site...") right
+    under the map, since that's the one screen someone would actually go looking at (§10.23).
   - All of this logic lives in `src/lib/useLocationSharing.js` (a **LOGIC FILE**) and is
     enforced the same two-layer way as every other owner-only control: once in the UI, and
     once in `firestore.rules` (the `locations`/`settings/app` match blocks, plus the override
@@ -339,6 +348,17 @@ they can't share a constant since one is JS and the other is Firestore's own rul
   a pending person sees a friendly screen instead of a confusing one.
 - If you change anything about who's allowed in, re-check both places — a UI-only change
   without the matching `firestore.rules` update would be bypassable from the browser console.
+- **Fixed 2026-12-06 (PROJECT_PLAN.md §10.23):** that last point used to be only half true. The
+  rules stopped a pending account from ever flipping its own `active`/`role`, but nothing stopped
+  it from *reading* everyone else's data — `members`, `expenses`, `paymentRequests` (+ its
+  `responses`), `announcements`, `settings/app`, and `settings/trip` all just required being
+  logged in, not being approved. `firestore.rules` now has an `isActiveMember()` helper (checks
+  the caller's own `members/{uid}.active`), and every one of those read rules requires
+  `isOwner() || isActiveMember()`. `members/{uid}` is the one exception that still always allows
+  reading your own doc regardless of `active`, so a pending account's own client can still show
+  it the "waiting for approval" screen. If you add a new collection, give its read rule the same
+  `isOwner() || isActiveMember()` shape unless everyone (even pending accounts) genuinely needs
+  to read it.
 - **Fixed 2026-11-24:** signing up or logging in used to look like "nothing happened" even
   when it fully worked, because `/login` never redirected away once you were actually signed
   in. `LoginPage.jsx` now redirects to `/` the moment `firebaseUser` exists, and lets

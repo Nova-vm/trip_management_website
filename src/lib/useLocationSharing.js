@@ -11,18 +11,35 @@ import { useAuth } from '../context/AuthContext'
 // `firebaseUser.uid` without also opening the settings/app + locations
 // listeners below — those are only useful where something actually reads
 // them back.
-export function captureLocationForUser(uid) {
+// onError is optional — most callers (every login, every Journey-tab open)
+// shouldn't pop anything up for an ordinary "no GPS signal indoors" miss,
+// so it's swallowed by default. Still logged via console.warn either way so
+// a real problem (e.g. permission denied) is visible in remote-debugging;
+// pass onError if a specific screen wants to tell the user directly (see
+// JourneyPage.jsx). enableHighAccuracy is on (was off) and maximumAge is
+// much shorter (was 60s) — this trip runs in mountain terrain with sparse
+// cell towers, where the low-power network-based fix this used to request
+// can be off by hundreds of metres to kilometres; GPS takes longer to lock
+// on, hence timeout going up too, from 10s to 15s. See PROJECT_PLAN.md
+// §10.23.
+export function captureLocationForUser(uid, onError) {
   if (!uid || !navigator.geolocation) return
   navigator.geolocation.getCurrentPosition(
     (position) => {
       setDoc(doc(db, 'locations', uid), {
         lat: position.coords.latitude,
         lng: position.coords.longitude,
+        // GPS error radius in metres — shown in the map popup so "last
+        // seen" doesn't imply more precision than the fix actually had.
+        accuracy: position.coords.accuracy ?? null,
         updatedAt: serverTimestamp(),
       }).catch(() => {})
     },
-    () => {},
-    { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
+    (error) => {
+      console.warn('Location capture failed:', error.message)
+      onError?.(error)
+    },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 20000 },
   )
 }
 

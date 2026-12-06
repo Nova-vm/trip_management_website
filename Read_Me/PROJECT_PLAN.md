@@ -1154,3 +1154,96 @@ its own `handleMarkPaid` and a `markPaidError`/`onBehalfError` inline message in
 ever shows up inline now, the `(permission-denied)`-style code in parentheses is the same signal
 §10.20 added — it almost always means firestore.rules needs republishing in the Firebase console,
 or (per §10.21) a stray leftover proof/response document for that specific member.
+
+### 10.23 Security: closed a real gap where an unapproved sign-up could read everyone's data — 2026-12-06
+
+Asked for a security pass ahead of the real trip (live 2026-12-12): "make sure our website is
+secure... any other user can['t] check any other user's detail." A dedicated audit (read-only,
+no code changes) went through every collection's rules against every place they're read from the
+app, plus how `isOwner()` and the Owner-only UI gates are enforced. Five checks came back clean
+(see below) — but it also turned up one real, exploitable gap that wasn't one of the five.
+
+**The gap:** sign-up is fully self-serve (any email, no invite code) and a brand-new account's
+`members/{uid}` doc is created with `active: false`. The *only* thing that stopped that account
+from using the app was `App.jsx`'s `RequireAuth`: `if (!profile.active && !isOwner) return
+<AccessPendingScreen reason="pending" />`. That's a React component — it blocks rendering, nothing
+else. **No read rule anywhere in firestore.rules checked `active`** — `members`, `expenses`,
+`paymentRequests` (and its `responses` subcollection), `announcements`, `settings/app`, and
+`settings/trip` all just required `request.auth != null`. So anyone — including a total stranger
+who'd just signed up and never been approved — could open devtools on the still-logged-in page (or
+just call the Firestore SDK directly from the browser console) and read the full member roster
+(names + emails), every expense, every payment request's amounts/status, all announcements, and
+trip settings, without the Owner ever approving them. `proofs/{uid}` and `locations/{uid}` were
+**not** affected — those already check identity/ownership independently of `active`.
+
+**Fix:** added an `isActiveMember()` helper to firestore.rules —
+`get(.../members/$(request.auth.uid)).data.get('active', false) == true` — and changed every read
+rule above from "any logged-in user" to "the Owner, or a member whose own doc says `active: true`".
+`members/{uid}`'s read rule is the one exception that needed a third clause: everyone (pending or
+not) can still always read their *own* doc (`request.auth.uid == uid`), so a pending account's own
+client still finds out it's pending — it just can't read anyone else's doc or list the whole
+roster anymore. No write/create rule changed — this was a read-exposure problem, not a
+who-can-edit-what problem, and the existing create/update/delete checks were already fine.
+
+**Why this doesn't break the app for everyone already on the trip:** every real page that reads
+these collections (Group, Expenses, Payments, Admin, Journey's sharing toggle, the trip-settings
+banner) only ever renders *after* `RequireAuth` has already let someone through — meaning they're
+either the Owner or already `active: true`. `isActiveMember()` is true for exactly that same
+population, so none of today's actual approved travellers see any change. Verified `npm run build`
+still compiles clean after the change.
+
+**One related item looked at and deliberately left alone:** `members/{uid}.email` and
+`.locationOverride` are still technically readable by any *active* member (not just the Owner) via
+a direct SDK call, because the Group roster is intentionally group-readable for everyone. The UI
+never shows either field to anyone but the Owner or the member themself, so this is a
+defense-in-depth gap, not an exposed-in-practice one — fixing it properly means splitting member
+docs into a public-safe shape and an Owner-only private one, which is a bigger structural change
+with more risk of breaking the roster this close to the trip. Flagging it here rather than
+touching it now.
+
+**This rules change needs publishing in the Firebase console** (Firestore Database → Rules tab →
+paste → Publish) before it does anything — same as every firestore.rules change in this project.
+
+### 10.24 Location accuracy made "very very very accurate" ahead of the live trip — 2026-12-06
+
+Asked to make sure live location tracking is as accurate as possible before the trip goes live on
+2026-12-12 (mountain terrain — Manali/Kasol/Jibhi — with sparse cell coverage). A dedicated audit
+found five real gaps in `src/lib/useLocationSharing.js` and friends, all now fixed:
+
+1. **No periodic refresh, at all.** A pin was only ever as fresh as the last login or the last time
+   someone happened to open the Journey tab — on a multi-day trip that's easily hours stale.
+   `LocationCapture.jsx` (mounted once for every logged-in, approved member) now also re-captures
+   every 3 minutes via `setInterval`, plus immediately whenever the tab/app comes back to the
+   foreground (`visibilitychange`) — covers the common "phone was locked in a pocket" case without
+   waiting for the next tick. Deliberately timed polling, not `watchPosition` — browsers already
+   pause `setInterval` while the tab is backgrounded, so this doesn't cost battery while the app
+   isn't even open, and doesn't hold GPS hardware on continuously either.
+2. **`enableHighAccuracy` was `false`.** This was asking for the cheap, low-power network/WiFi-based
+   fix, which can be off by hundreds of metres to kilometres with the sparse cell towers this trip
+   will actually be in. Now `true`. `timeout` went from 10s to 15s alongside it, since a real GPS
+   lock legitimately takes longer than a network-based guess — without that, the accuracy fix would
+   have just traded "wrong" fixes for "timed-out" ones. `maximumAge` dropped from 60s to 20s so the
+   new periodic refresh above actually pulls a fresh fix each time instead of replaying a minute-old
+   cached one.
+3. **GPS accuracy radius was never captured or shown.** `captureLocationForUser` now also stores
+   `position.coords.accuracy` (metres) on the `locations/{uid}` doc, and `LiveLocationMap.jsx`'s
+   popup now shows "accurate to within N m" under "last seen" — so "this pin" never implies more
+   precision than the fix actually had. Absent/`null` on any pin captured before this change;
+   handled as simply not shown, not an error.
+   *and* 5. **Every geolocation failure was silently swallowed** (`() => {}` as the error callback)
+   — permission-denied, timeout, no-signal all vanished with zero feedback, anywhere. 
+   `captureLocationForUser` now takes an optional `onError`, always `console.warn`s the failure
+   either way, and `JourneyPage.jsx` (the one screen where someone would actually go looking) wires
+   it up to show "Couldn't update your own location just now — location permission is denied for
+   this site / timed out getting a GPS fix / couldn't get a GPS fix right now" right under the map.
+   `LocationCapture.jsx`'s background captures stay silent-by-default on purpose — nobody wants a
+   popup every 3 minutes for an ordinary "no signal indoors" miss.
+4. **Staleness was only visible if you tapped a pin.** `LiveLocationMap.jsx` now also greys out
+   (50% opacity) any pin whose `updatedAt` is more than 15 minutes old, so an old pin doesn't read
+   as "this is where they are right now" at a glance, on top of the exact "last seen X ago" text
+   already in its popup.
+
+No firestore.rules change — this was entirely capture/display logic in
+`src/lib/useLocationSharing.js`, `src/components/layout/LocationCapture.jsx`,
+`src/pages/JourneyPage.jsx`, and `src/components/journey/LiveLocationMap.jsx`. Verified
+`npm run build` compiles clean.

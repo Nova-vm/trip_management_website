@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Satellite } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useTripConfig } from '../context/TripConfigContext'
@@ -32,8 +32,20 @@ function destinationIndexForDay(destinations, day) {
   return furthest !== -1 ? furthest : destinations.indexOf(day.startLocation)
 }
 
+// GeolocationPositionError codes, in plain English — shown only when THIS
+// device's own capture attempt just failed, so someone whose phone has
+// location permission denied (or no signal) actually finds out why their
+// pin isn't moving, instead of it just quietly going stale. See
+// PROJECT_PLAN.md §10.23.
+function describeLocationError(error) {
+  if (error.code === 1) return "location permission is denied for this site — check your browser/phone settings"
+  if (error.code === 3) return 'timed out getting a GPS fix — try again somewhere with a clearer view of the sky'
+  return "couldn't get a GPS fix right now"
+}
+
 export default function JourneyPage() {
   const { firebaseUser, members, isOwner } = useAuth()
+  const [locationError, setLocationError] = useState(null)
   const { tripConfig } = useTripConfig()
   const { sharingEnabled, locations } = useLocationSharing()
   const canSeeMap = isOwner || sharingEnabled || locations.length > 0
@@ -52,10 +64,14 @@ export default function JourneyPage() {
         : destinationIndexForDay(tripConfig.destinations, activeDay)
 
   // A fresh snapshot right when someone's actually looking at the map —
-  // on top of the one <LocationCapture/> already takes at login. Calling
-  // it twice is harmless, it just overwrites the same location document.
+  // on top of the ones <LocationCapture/> already takes at login and every
+  // few minutes in the background. Calling it again here is harmless, it
+  // just overwrites the same location document. This is also the one
+  // capture call that tells the viewer if THEIR OWN device failed, since
+  // they're the one looking right at the map wondering why a pin (possibly
+  // their own) isn't there.
   useEffect(() => {
-    if (firebaseUser) captureLocationForUser(firebaseUser.uid)
+    if (firebaseUser) captureLocationForUser(firebaseUser.uid, setLocationError)
   }, [firebaseUser])
 
   return (
@@ -92,6 +108,11 @@ export default function JourneyPage() {
           <p className="mt-2 text-xs text-slate-400">
             Off right now — ask the Owner to turn on location sharing from Admin if you'd like
             to see where everyone else is.
+          </p>
+        )}
+        {locationError && (
+          <p className="mt-2 text-xs text-status-disputed">
+            Couldn't update your own location just now — {describeLocationError(locationError)}.
           </p>
         )}
       </Card>
